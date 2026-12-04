@@ -7,9 +7,12 @@
 //! copied to `<name>.good` if it can still be read: the last content known to be good.
 //!
 //! Reading: if the file cannot be read, the copy is used. A damaged file is never deleted; it is
-//! moved to `<name>.damaged`. A file written by a newer Liveperch is moved to `<name>.format-<n>`
-//! and is neither read nor overwritten. A name already in use gets `.2`, `.3` and so on, so a
-//! file set aside earlier is never replaced.
+//! moved to `<name>.damaged`, and the copy is put back in its place, so that the next start reads
+//! the copy again rather than finding nothing. A file written by a newer Liveperch is moved to
+//! `<name>.format-<n>` and is neither read nor overwritten. A name already in use gets `.2`, `.3`
+//! and so on, so a file set aside earlier is never replaced. A file that is there but cannot be
+//! opened (another program holds it, or it may not be read) is not taken as damaged: it is left
+//! where it is, and is not written over.
 //!
 //! Each file's own module says how its text is read; this module only moves files.
 
@@ -51,7 +54,7 @@ impl FileState {
     pub fn problem(&self, name: &str) -> Option<String> {
         let kept = |kept_as: &Option<PathBuf>| match kept_as.as_deref().and_then(Path::file_name) {
             Some(file) => format!("it was kept as {}", file.to_string_lossy()),
-            None => "it could not be moved aside and was left where it is".to_string(),
+            None => "it was left where it is".to_string(),
         };
         match self {
             FileState::Ok | FileState::Missing => None,
@@ -113,6 +116,8 @@ fn unused(name: PathBuf) -> PathBuf {
 enum Found<T> {
     Value(T),
     Missing,
+    /// The file is there but could not be opened, and why. Not taken as damaged.
+    Unopenable(String),
     Unreadable(Unreadable),
 }
 
@@ -120,7 +125,7 @@ fn read_one<T>(path: &Path, read: &impl Fn(&str) -> Result<T, Unreadable>) -> Fo
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Found::Missing,
-        Err(e) => return Found::Unreadable(Unreadable::Bad(format!("it could not be opened: {e}"))),
+        Err(e) => return Found::Unopenable(format!("it could not be opened: {e}")),
     };
     match read(&text) {
         Ok(value) => Found::Value(value),
@@ -133,6 +138,18 @@ pub fn load<T>(path: &Path, read: impl Fn(&str) -> Result<T, Unreadable>) -> Loa
     let why = match read_one(path, &read) {
         Found::Value(value) => return Loaded { value: Some(value), state: FileState::Ok },
         Found::Missing => return Loaded { value: None, state: FileState::Missing },
+        Found::Unopenable(why) => {
+            // Possibly only for a moment (another program holds it): it is neither moved nor
+            // written over. The copy is used meanwhile, if there is one.
+            let copy = copy_path(path);
+            return match read_one(&copy, &read) {
+                Found::Value(value) => {
+                    let copy_saved_at = std::fs::metadata(&copy).and_then(|m| m.modified()).ok();
+                    Loaded { value: Some(value), state: FileState::UsedCopy { why, kept_as: None, copy_saved_at } }
+                }
+                _ => Loaded { value: None, state: FileState::Damaged { why, kept_as: None } },
+            };
+        }
         Found::Unreadable(why) => why,
     };
 
@@ -148,13 +165,24 @@ pub fn load<T>(path: &Path, read: impl Fn(&str) -> Result<T, Unreadable>) -> Loa
     let copy = copy_path(path);
     let from_copy = match read_one(&copy, &read) {
         Found::Value(value) => Some(value),
-        Found::Missing | Found::Unreadable(_) => None,
+        Found::Missing | Found::Unopenable(_) | Found::Unreadable(_) => None,
+    };
+    // The copy goes back in the file's place, so that the next start reads it again. Without
+    // this, the next start would find no file and begin with nothing. Only when the unreadable
+    // file was moved aside: otherwise it is still there and is not written over.
+    let put_back = match (&from_copy, &kept_as) {
+        (Some(_), Some(_)) => std::fs::read(&copy).map_err(|e| e.to_string()).and_then(|bytes| write_whole(path, &bytes)).err(),
+        _ => None,
+    };
+    let not_put_back = |why: String| match &put_back {
+        Some(e) => format!("{why}; the copy could not be put in its place, so the next start may not find it: {e}"),
+        None => why,
     };
     let state = match why {
         Unreadable::Newer(format) => FileState::Newer { format, kept_as, used_copy: from_copy.is_some() },
         Unreadable::Bad(why) if from_copy.is_some() => {
             let copy_saved_at = std::fs::metadata(&copy).and_then(|m| m.modified()).ok();
-            FileState::UsedCopy { why, kept_as, copy_saved_at }
+            FileState::UsedCopy { why: not_put_back(why), kept_as, copy_saved_at }
         }
         Unreadable::Bad(why) => FileState::Damaged { why, kept_as },
     };
@@ -182,6 +210,7 @@ pub fn save<T>(path: &Path, text: &str, read: impl Fn(&str) -> Result<T, Unreada
             write_whole(&copy_path(path), &bytes)?;
         }
         Found::Missing => {}
+        Found::Unopenable(why) => return Err(format!("{name} is there but {why}; it was not replaced")),
         Found::Unreadable(Unreadable::Newer(format)) => {
             return Err(format!("{name} was written by a newer Liveperch (format {format}) and was not replaced"));
         }
@@ -274,10 +303,35 @@ mod tests {
             assert_eq!(loaded.value, Some(1), "the copy is used for {broken:?}");
             assert!(matches!(&loaded.state, FileState::UsedCopy { kept_as: Some(_), copy_saved_at: Some(_), .. }), "{:?}", loaded.state);
             assert_eq!(std::fs::read_to_string(damaged_path(&path)).unwrap(), broken, "the damaged file is kept");
-            assert!(!path.exists());
             let problem = loaded.state.problem("thing.json").unwrap();
             assert!(problem.contains("thing.json.damaged") && problem.contains("copy is in use"), "{problem}");
+            // The copy was put back in place: the next start reads it, rather than finding nothing.
+            assert_eq!(load(&path, read), Loaded { value: Some(1), state: FileState::Ok }, "the next start, for {broken:?}");
         }
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_opened_is_left_alone_and_not_written_over() {
+        let dir = TestDir::new("unopenable");
+        let path = dir.0.join("thing.json");
+        save(&path, &text(1), read).unwrap();
+        save(&path, &text(2), read).unwrap();
+        // Something is there that cannot be opened as a file (as when another program holds it).
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+
+        let loaded = load(&path, read);
+        assert_eq!(loaded.value, Some(1), "the copy is used meanwhile");
+        assert!(matches!(&loaded.state, FileState::UsedCopy { kept_as: None, .. }), "{:?}", loaded.state);
+        assert!(path.is_dir() && !damaged_path(&path).exists(), "not taken as damaged, not moved");
+        assert!(loaded.state.problem("thing.json").unwrap().contains("left where it is"));
+        assert!(save(&path, &text(3), read).is_err(), "not written over");
+        assert!(path.is_dir());
+
+        std::fs::remove_file(copy_path(&path)).unwrap();
+        let loaded = load(&path, read);
+        assert_eq!(loaded.value, None);
+        assert!(matches!(loaded.state, FileState::Damaged { kept_as: None, .. }), "{:?}", loaded.state);
     }
 
     #[test]
@@ -345,6 +399,7 @@ mod tests {
         assert!(matches!(loaded.state, FileState::Newer { format: 2, kept_as: Some(_), used_copy: true }));
         assert_eq!(std::fs::read_to_string(newer_path(&path, 2)).unwrap(), newer, "the newer file is kept");
         assert!(loaded.state.problem("thing.json").unwrap().contains("thing.json.format-2"));
+        assert_eq!(load(&path, read).value, Some(1), "the older copy is in place for the next start");
     }
 
     #[test]

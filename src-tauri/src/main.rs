@@ -194,6 +194,8 @@ fn after_update(app: &AppHandle, id: u64, update: &Update) {
         // here is shown when the setting is turned on, and at the start.
         let _ = tray::show(app, &marks);
     }
+    // Whether a unit may be streaming decides whether "Look now" can be pressed (issue #19).
+    updates::units_changed(app);
 }
 
 /// The registered units, and the reading of each.
@@ -336,6 +338,7 @@ fn remove_unit(id: u64, shared: tauri::State<'_, Shared>) -> Result<(), Refused>
         // As in after_update: the next update tries again.
         let _ = tray::show(&app, &marks);
     }
+    updates::units_changed(&app);
     Ok(())
 }
 
