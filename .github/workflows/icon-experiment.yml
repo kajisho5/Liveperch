@@ -1,0 +1,69 @@
+# Temporary: find out what makes the Windows taskbar show the app icon. Removed once answered.
+name: icon-experiment
+
+on:
+  push:
+    branches: [kajisho5/sweet-brown-gc8nam]
+    paths: [experiment/**, .github/workflows/icon-experiment.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  taskbar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: Swatinem/rust-cache@v2
+      - name: Build with the BMP icon (as in the branch)
+        shell: bash
+        run: |
+          npx tauri build --no-bundle
+          mkdir -p exp-bmp && cp target/release/liveperch.exe exp-bmp/
+      - name: Build with the PNG icon (as tauri icon makes it)
+        shell: bash
+        run: |
+          cp experiment/icon-png.ico src-tauri/icons/icon.ico
+          npx tauri build --no-bundle
+          mkdir -p exp-png exp-warm && cp target/release/liveperch.exe exp-png/ && cp target/release/liveperch.exe exp-warm/
+      - name: Open each, in two orders, and count the logo's blue in the taskbar
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          New-Item -ItemType Directory out | Out-Null
+          function Run($label, $folder, $large) {
+            if ($large) { Remove-Item Env:LIVEPERCH_EXPERIMENT_NO_LARGE_ICON -ErrorAction SilentlyContinue }
+            else { $env:LIVEPERCH_EXPERIMENT_NO_LARGE_ICON = "1" }
+            $p = Start-Process (Resolve-Path "$folder/liveperch.exe").Path -PassThru
+            Start-Sleep 12
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$PWD/out/$label.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $n = 0
+            for ($y = $b.Height - 48; $y -lt $b.Height; $y++) { for ($x = 0; $x -lt $b.Width; $x++) {
+              $c = $bmp.GetPixel($x, $y)
+              if ([Math]::Abs($c.R - 108) -le 24 -and [Math]::Abs($c.G - 123) -le 24 -and [Math]::Abs($c.B - 255) -le 24) { $n++ } } }
+            "RESULT $label : $n"
+            Stop-Process $p.Id
+            Start-Sleep 4
+          }
+          Run "0-warmup-png-nolarge" "exp-warm" $false
+          Run "1-png-nolarge" "exp-png" $false
+          Run "2-bmp-nolarge" "exp-bmp" $false
+          Run "3-bmp-large" "exp-bmp" $true
+          Run "4-png-large" "exp-png" $true
+          Run "5-png-large" "exp-png" $true
+          Run "6-bmp-large" "exp-bmp" $true
+          Run "7-bmp-nolarge" "exp-bmp" $false
+          Run "8-png-nolarge" "exp-png" $false
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: icon-experiment-2
+          path: out/*.png

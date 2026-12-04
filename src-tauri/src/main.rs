@@ -10,8 +10,11 @@
 fn main() {
     let result = tauri::Builder::default()
         .setup(|app| {
+            // EXPERIMENT (removed before merging): skip the large icon when asked.
             #[cfg(windows)]
-            taskbar::show_app_icon(app);
+            if std::env::var_os("LIVEPERCH_EXPERIMENT_NO_LARGE_ICON").is_none() {
+                taskbar::show_app_icon(app);
+            }
             #[cfg(not(windows))]
             let _ = app;
             Ok(())
