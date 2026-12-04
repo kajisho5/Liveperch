@@ -5,14 +5,24 @@
 //! - The record gets a new file when a stream starts (`record::starts_a_stream`) and is closed
 //!   when the unit is Idle again. A time not read is marked with "not read" and "read again".
 //! - The window gets a [`Snapshot`]. Its numbers are only those of a current reading: once the
-//!   unit is not read, they are gone, not kept as if they were current.
+//!   unit is not read, they are gone, not kept as if they were current. What its road, top
+//!   sentence and graph show is decided in `screen`, from here.
 
 use crate::alert::{Change, Events, Findings, History, Kind, Level, OnEvent, Thresholds};
 use crate::reading::{Livestream, Product, UnitStatus};
 use crate::record::{self, Event, Header, Line, Sample, WallTime};
-use crate::state::{self, Current, Latest, What};
+use crate::screen::{self, Graph, GraphKeeper, GraphMark, GraphPoint, NotReadBecause, Road, Situation, Tone};
+use crate::state::{self, Current, Latest, STALE_AFTER};
 use serde::Serialize;
 use std::time::Instant;
+
+/// When Liveperch saw the unit's status change to the one it reports now.
+#[derive(Debug, Clone, Copy)]
+struct Since {
+    at: Instant,
+    wall: WallTime,
+    cache: Option<u64>,
+}
 
 /// What to do with the record files.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +52,15 @@ pub struct Monitor {
     streaming: bool,
     /// "Not read" was written and "read again" not yet.
     gap_open: bool,
+    /// When the last reading arrived.
+    last_reading: Option<(Instant, WallTime)>,
+    /// When the current status began, if Liveperch saw it begin.
+    since: Option<Since>,
+    /// Why the latest attempt to read failed, until a reading arrives.
+    because: Option<NotReadBecause>,
+    graph: GraphKeeper,
+    /// The graph's newest point waits for the notices of its second to get its colour.
+    tone_pending: Option<WallTime>,
 }
 
 impl Monitor {
@@ -58,6 +77,11 @@ impl Monitor {
             was_read: false,
             streaming: false,
             gap_open: false,
+            last_reading: None,
+            since: None,
+            because: None,
+            graph: GraphKeeper::default(),
+            tone_pending: None,
         }
     }
 
@@ -93,6 +117,22 @@ impl Monitor {
             actions.push(RecordAction::Add(Line::Sample(Sample::new(wall, &reading))));
         }
         self.history.record(at, &reading, &self.thresholds);
+        // "Since" is said only for a change Liveperch saw between two readings with no time
+        // not read between them.
+        let unbroken = self.last_reading.is_some_and(|(last, _)| at.saturating_duration_since(last) < STALE_AFTER);
+        if !unbroken {
+            self.since = None;
+        } else if self.last_status.as_ref() != Some(&reading.status) {
+            self.since = Some(Since { at, wall, cache: reading.cache });
+            if reading.status == UnitStatus::Flushing {
+                // Flushing is "look at this" (chapter 7.1) without being a cache notice.
+                self.graph.add_mark(GraphMark { t: wall, level: Level::LookAtThis });
+            }
+        }
+        self.graph.add_point(GraphPoint { t: wall, bitrate: reading.bitrate, cache: reading.cache, tone: Tone::Plain });
+        self.last_reading = Some((at, wall));
+        self.tone_pending = Some(wall);
+        self.because = None;
         self.last_status = Some(reading.status.clone());
         if self.streaming && record::ends_a_stream(&reading.status) {
             self.streaming = false;
@@ -107,23 +147,99 @@ impl Monitor {
     pub fn tick(&mut self, now: Instant, wall: WallTime) -> Vec<RecordAction> {
         let mut actions = Vec::new();
         let read = matches!(self.latest.current(now), Current::Read(_));
-        if self.was_read && !read && self.streaming {
-            self.gap_open = true;
-            actions.push(RecordAction::Add(Line::Event(Event::NotRead { t: wall })));
+        if self.was_read && !read {
+            self.graph.cut();
+            if self.streaming {
+                self.gap_open = true;
+                actions.push(RecordAction::Add(Line::Event(Event::NotRead { t: wall })));
+            }
         }
         self.was_read = read;
 
         let found = self.history.findings(now, &self.thresholds);
         for change in self.events.update(now, &found, &self.thresholds) {
             let line = match change {
-                Change::Raised(kind) => Event::NoticeRaised { t: wall, kind: kind.into() },
+                Change::Raised(kind) => {
+                    self.graph.add_mark(GraphMark { t: wall, level: kind.level() });
+                    Event::NoticeRaised { t: wall, kind: kind.into() }
+                }
                 Change::Recovered(kind) => Event::NoticeOver { t: wall, kind: kind.into() },
             };
             if self.streaming {
                 actions.push(RecordAction::Add(Line::Event(line)));
             }
         }
+        if let Some(point) = self.tone_pending.take() {
+            self.graph.set_newest_tone(point, self.road(now).tone);
+        }
         actions
+    }
+
+    /// The latest attempt to read failed, for this reason.
+    pub fn failed(&mut self, because: NotReadBecause) {
+        self.because = Some(because);
+    }
+
+    fn road(&self, now: Instant) -> Road {
+        match self.latest.current(now) {
+            Current::NotRead { .. } => Road::NOT_READ,
+            current @ Current::Read(reading) => {
+                let shown = state::shown(current);
+                let flows = !matches!(reading.status, UnitStatus::Idle | UnitStatus::Unknown(_));
+                Road::read((shown.mark, shown.line), flows, self.events.level())
+            }
+        }
+    }
+
+    fn situation(&self, now: Instant, wall: WallTime, found: &Findings) -> Situation {
+        let reading = match self.latest.current(now) {
+            Current::Read(reading) => reading,
+            Current::NotRead { last_read_at: None, .. } => return Situation::NeverRead { because: self.because.clone() },
+            Current::NotRead { last_read_at: Some(at), last_status } => {
+                return Situation::NotRead {
+                    last_read_at: self.last_reading.map_or(wall, |(_, w)| w),
+                    last_status: last_status.map(|s| s.word().to_owned()).unwrap_or_default(),
+                    for_ms: now.saturating_duration_since(at).as_millis() as u64,
+                    look: self.events.on().iter().any(|e| e.kind == Kind::NotReadWhileStreaming),
+                    because: self.because.clone(),
+                };
+            }
+        };
+        let full_in_ms = found.full_in_if_it_keeps_rising.map(|d| d.as_millis() as u64);
+        let since = self.since.map(|s| s.wall);
+        match &reading.status {
+            UnitStatus::Interrupted => Situation::Interrupted {
+                since,
+                for_ms: self.since.map(|s| now.saturating_duration_since(s.at).as_millis() as u64),
+                cache: reading.cache,
+                full_in_ms,
+            },
+            UnitStatus::Flushing => {
+                let cache_then = self.since.and_then(|s| s.cache);
+                let going_down = matches!((cache_then, reading.cache), (Some(then), Some(now)) if now < then);
+                Situation::Flushing { since, cache_then, cache_now: reading.cache, going_down }
+            }
+            UnitStatus::Connecting => Situation::Connecting { since },
+            UnitStatus::Idle => Situation::Idle,
+            UnitStatus::Unknown(word) => Situation::UnknownWord { word: word.clone() },
+            UnitStatus::Streaming => {
+                let cache_notice = self
+                    .events
+                    .on()
+                    .iter()
+                    .filter(|e| e.kind != Kind::NotReadWhileStreaming && e.kind != Kind::Interrupted)
+                    .map(|e| e.kind.level())
+                    .max();
+                let low_high = screen::low_and_high(&self.graph.latest_run(wall));
+                match (cache_notice, reading.cache, low_high) {
+                    (Some(level), Some(now_cache), Some((low, low_at, high))) => {
+                        Situation::CacheNotice { level, low, low_at, high, now: now_cache, full_in_ms }
+                    }
+                    _ if reading.cache.is_none() => Situation::CacheNotReturned,
+                    _ => Situation::Calm,
+                }
+            }
+        }
     }
 
     /// Whether the unit counted as read at the last tick.
@@ -141,35 +257,33 @@ impl Monitor {
         }
     }
 
-    /// What the window shows at `now`.
-    pub fn snapshot(&self, now: Instant) -> Snapshot {
+    /// What the window shows at `now` (`wall` on this PC's clock).
+    pub fn snapshot(&self, now: Instant, wall: WallTime) -> Snapshot {
         let current = self.latest.current(now);
-        let shown = state::shown(current);
         let found: Findings = self.history.findings(now, &self.thresholds);
-        let (status, not_read_for_ms) = match shown.what {
-            What::Status(status) => (Some(status.word().to_owned()), None),
-            What::NotRead { last_read_at } => {
-                (None, last_read_at.map(|at| now.saturating_duration_since(at).as_millis() as u64))
-            }
+        let (status, numbers) = match current {
+            Current::Read(r) => (
+                Some(r.status.word().to_owned()),
+                Some(Numbers { bitrate: r.bitrate, cache: r.cache, duration: r.duration }),
+            ),
+            Current::NotRead { .. } => (None, None),
         };
-        let numbers = match current {
-            Current::Read(r) => Some(Numbers { bitrate: r.bitrate, cache: r.cache, duration: r.duration }),
-            Current::NotRead { .. } => None,
-        };
+        let since_last_ms = self.last_reading.map(|(at, _)| now.saturating_duration_since(at).as_millis() as u64);
         Snapshot {
             name: self.name.clone(),
             address: self.address.clone(),
             product_name: self.product.as_ref().and_then(|p| p.product_name.clone()),
             software_version: self.product.as_ref().and_then(|p| p.software_version.clone()),
             status,
-            mark: shown.mark,
-            line: shown.line,
-            not_read_for_ms,
+            road: self.road(now),
+            situation: self.situation(now, wall, &found),
+            since_last_reading_ms: since_last_ms,
             numbers,
             level: self.events.level(),
             notices: self.events.on(),
             full_in_ms_if_it_keeps_rising: found.full_in_if_it_keeps_rising.map(|d| d.as_millis() as u64),
             cache_not_returned: found.cache_not_returned,
+            graph: self.graph.graph(wall),
         }
     }
 }
@@ -191,14 +305,15 @@ pub struct Snapshot {
     pub software_version: Option<String>,
     /// The unit's word, when read. `None` when not read.
     pub status: Option<String>,
-    pub mark: state::Mark,
-    pub line: state::Line,
-    /// How long since the last reading, when not read and there was one.
-    pub not_read_for_ms: Option<u64>,
+    pub road: Road,
+    pub situation: Situation,
+    /// How long since the last reading arrived, if one ever did.
+    pub since_last_reading_ms: Option<u64>,
     /// Only when read now.
     pub numbers: Option<Numbers>,
     pub level: Option<Level>,
     pub notices: Vec<OnEvent>,
     pub full_in_ms_if_it_keeps_rising: Option<u64>,
     pub cache_not_returned: bool,
+    pub graph: Graph,
 }

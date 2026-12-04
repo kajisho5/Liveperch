@@ -2,7 +2,8 @@
 //!
 //! Every decision lives here: which units may be read and where (`unit`), how a reply is read
 //! (`reading`), what a state means on screen (`state`), when to alert (`alert`), what is kept
-//! (`record`) and what is written out (`export`). See docs/design.ja.md, chapter 12.
+//! (`record`), what the main window shows (`screen`) and what is written out (`export`). See
+//! docs/design.ja.md, chapter 12.
 //!
 //! The core never touches the network or the operating system, so all of it can be tested
 //! anywhere. The parts arrive one issue at a time (ROADMAP.md, M1).
@@ -11,5 +12,6 @@ pub mod alert;
 pub mod monitor;
 pub mod reading;
 pub mod record;
+pub mod screen;
 pub mod state;
 pub mod unit;

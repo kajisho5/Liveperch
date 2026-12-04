@@ -34,10 +34,28 @@ fn start_problems(problems: tauri::State<'_, StartProblems>) -> Vec<String> {
     problems.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+/// A registered unit, as the window shows it. The index of an update is its place here.
+#[derive(Clone, Serialize)]
+struct UnitShown {
+    name: String,
+    address: String,
+    destination_note: String,
+}
+
+/// The registered units, as read at the start (command `units`).
+#[derive(Default)]
+struct Registered(Mutex<Vec<UnitShown>>);
+
+#[tauri::command]
+fn units(registered: tauri::State<'_, Registered>) -> Vec<UnitShown> {
+    registered.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 fn main() {
     let result = tauri::Builder::default()
         .manage(StartProblems::default())
-        .invoke_handler(tauri::generate_handler![start_problems])
+        .manage(Registered::default())
+        .invoke_handler(tauri::generate_handler![start_problems, units])
         .setup(|app| {
             let problems = start_watching(app.handle())?;
             *app.state::<StartProblems>().0.lock().unwrap_or_else(|e| e.into_inner()) = problems;
@@ -68,6 +86,12 @@ fn start_watching(app: &AppHandle) -> Result<Vec<String>, Box<dyn std::error::Er
             return Ok(problems);
         }
     };
+
+    *app.state::<Registered>().0.lock().unwrap_or_else(|e| e.into_inner()) = units
+        .list()
+        .iter()
+        .map(|u| UnitShown { name: u.name.clone(), address: u.address.to_string(), destination_note: u.destination_note.clone() })
+        .collect();
 
     let http = Http::new()?;
     for (index, unit) in units.list().iter().enumerate() {

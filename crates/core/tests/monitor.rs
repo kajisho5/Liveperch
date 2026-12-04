@@ -105,15 +105,15 @@ fn the_snapshot_drops_the_numbers_once_not_read() {
     let mut run = Run::new();
     run.second(0, Some(live(UnitStatus::Streaming, 12)));
     let now = run.t0 + Duration::from_millis(2999);
-    let snap = run.monitor.snapshot(now);
+    let snap = run.monitor.snapshot(now, WallTime(2999));
     assert_eq!(snap.status.as_deref(), Some("Streaming"));
     assert_eq!(snap.numbers.as_ref().map(|n| n.cache), Some(Some(12)));
 
-    let snap = run.monitor.snapshot(run.t0 + Duration::from_secs(5));
+    let snap = run.monitor.snapshot(run.t0 + Duration::from_secs(5), WallTime(5000));
     assert_eq!(snap.status, None);
     assert_eq!(snap.numbers, None, "old numbers are not shown as current");
-    assert_eq!(snap.not_read_for_ms, Some(5000));
-    assert_eq!(snap.mark, Mark::NotYet);
+    assert_eq!(snap.since_last_reading_ms, Some(5000));
+    assert_eq!(snap.road.mark, Mark::NotYet);
 }
 
 #[test]
@@ -123,12 +123,12 @@ fn notices_go_to_the_record_and_the_snapshot() {
     let a = run.second(1, Some(live(UnitStatus::Streaming, 85)));
     let raised: Vec<_> = events(&a).into_iter().filter(|e| matches!(e, Event::NoticeRaised { .. })).collect();
     assert!(!raised.is_empty());
-    let snap = run.monitor.snapshot(run.t0 + Duration::from_secs(1));
+    let snap = run.monitor.snapshot(run.t0 + Duration::from_secs(1), WallTime(1000));
     assert!(snap.notices.iter().any(|n| n.kind == Kind::CacheVeryHigh && !n.acknowledged));
 
     let a = run.monitor.acknowledge(Kind::CacheVeryHigh, WallTime(1500));
     assert!(matches!(events(&a)[0], Event::Acknowledged { .. }));
-    let snap = run.monitor.snapshot(run.t0 + Duration::from_secs(1));
+    let snap = run.monitor.snapshot(run.t0 + Duration::from_secs(1), WallTime(1000));
     assert!(snap.notices.iter().any(|n| n.kind == Kind::CacheVeryHigh && n.acknowledged));
 }
 
@@ -136,7 +136,7 @@ fn notices_go_to_the_record_and_the_snapshot() {
 fn the_snapshot_is_plain_json_for_the_window() {
     let mut run = Run::new();
     run.second(0, Some(live(UnitStatus::Unknown("Busy".into()), 3)));
-    let json = serde_json::to_string(&run.monitor.snapshot(run.t0)).unwrap();
+    let json = serde_json::to_string(&run.monitor.snapshot(run.t0, WallTime(0))).unwrap();
     assert!(json.contains(r#""status":"Busy""#), "{json}");
     assert!(json.contains(r#""mark":"not_yet""#), "{json}");
 }
