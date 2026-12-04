@@ -16,7 +16,7 @@ use crate::record::{Event, Line, NoticeKind, Record, WallTime};
 use crate::alert::Level;
 
 mod report;
-pub use report::{maker, notes, report};
+pub use report::{maker, notes, report, FONT_LICENCE};
 
 /// The language of the column names and the events. The unit's words are never translated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]

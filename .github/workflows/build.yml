@@ -44,6 +44,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: The list of licences matches the parts the app ships
+        run: |
+          # src-tauri/licenses/ is made by tools/licenses/collect.py from Cargo.lock (Windows and
+          # Mac) and node_modules. It reads each part's licence files, so fetch every crate first.
+          cargo fetch --locked
+          python3 tools/licenses/collect.py --check
       - name: Type-check and build the window
         run: npm run build
       - name: The typefaces are bundled, not fetched from outside
@@ -97,6 +103,19 @@ jobs:
           if grep -aq LIVEPERCH-FAKE-STREAM-KEY "$exe"; then
             echo "the fake unit is built into $exe" && exit 1
           fi
+      - name: The licences go with the app
+        shell: bash
+        run: |
+          # tauri.conf.json, bundle.resources: the installers put these next to the program.
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            where=target/release/bundle/macos/Liveperch.app/Contents/Resources
+          else
+            where=target/release
+          fi
+          for f in THIRD-PARTY-LICENSES.txt LICENSE.txt; do
+            test -s "$where/$f" || { echo "$f is not in $where" && exit 1; }
+          done
+          cmp "$where/THIRD-PARTY-LICENSES.txt" src-tauri/licenses/THIRD-PARTY-LICENSES.txt
       - name: Start the app (macOS)
         if: runner.os == 'macOS'
         run: |

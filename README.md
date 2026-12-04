@@ -7,21 +7,25 @@
 
 **A read-only watcher for Blackmagic streaming encoders.** It sits next to a Web Presenter HD / 4K or Streaming Encoder HD / 4K on your LAN, reads its state, and shows whether the cache is starting to fill.
 
-[Design document (Japanese)](docs/design.ja.md) · [Roadmap (Japanese)](ROADMAP.md) · [Screen mock-ups](docs/design/screens/) · [日本語](docs/ja/README.md)
+[Download](https://github.com/kajisho5/Liveperch/releases) · [Manual](docs/manual.md) · [Design document (Japanese)](docs/design.ja.md) · [Roadmap (Japanese)](ROADMAP.md) · [日本語](docs/ja/README.md)
 
-> **Status: being built. There is nothing to download.**
-> The design document, the look and the logo were approved on 2026-12-04, and building started the same day. The app opens an empty window and reads nothing yet.
+> **Status: a trial version (0.2.0). It has not yet been tried with a real unit.**
+> So far it has only been run against a made-up server that answers the way Blackmagic's documents describe. The notice thresholds are provisional. The installers are not signed. What has been checked and what has not is in the [manual](docs/manual.md#checked-and-not-checked).
 
-![Design mock-up of the Liveperch window: a line runs from the unit through a cache gauge to the destination, above a chart of bitrate and cache](docs/design/screens/P2-Filling.png)
+![The Liveperch window: a line runs from the unit through a cache gauge to the destination, above a graph of bitrate and cache](docs/screenshots/18/main-en.png)
 
-<sub>A design mock-up, not a screenshot. The app cannot show this yet, and the numbers in the picture are drawn, not measured.</sub>
+<sub>The window reading a made-up unit. The numbers come from that test server, not from a real unit.</sub>
 
-## What it is meant to do
+## Download
+
+[Releases](https://github.com/kajisho5/Liveperch/releases): `Liveperch_<version>_x64-setup.exe` for Windows (64-bit), `Liveperch_<version>_aarch64.dmg` for Macs with Apple silicon. There is no build for Intel Macs yet. The [manual](docs/manual.md#installing-and-opening) says how to open the unsigned installers.
+
+## What it does
 
 - Read four things from the unit once a second: its state (Idle, Connecting, Streaming, Flushing, Interrupted), bitrate, cache use and stream duration.
 - Draw bitrate and cache on one time axis.
 - Tell you when the cache starts to fill, and when the unit reports Interrupted.
-- Keep a record you can export afterwards, to explain to a client what happened and when.
+- Keep a record of each stream, and export it as CSV or as an HTML report to print, to explain to a client what happened and when.
 
 ## What it will never do
 
@@ -30,6 +34,10 @@
 - **Talk to anything else.** Only the units you register, by IP address, inside your LAN. No usage data, no cloud.
 - **Guess.** A value is either read or not read. A unit that cannot be read is never shown as fine.
 - **Overstate a number.** Blackmagic's documents do not define whether the reported bitrate is what the encoder made or what left for the line. Liveperch says so on screen and in the report, and reads bitrate together with the cache.
+
+## Keep the unit on its own LAN
+
+Blackmagic's REST API document says nothing about authentication, and the same API can start and stop a stream. Anything on the unit's LAN may be able to control it. Put the unit on a LAN that holds only the streaming equipment ([manual](docs/manual.md#before-you-start-keep-the-unit-on-its-own-lan)). Liveperch cannot prevent this; it only reads.
 
 ## Family
 
@@ -41,4 +49,4 @@ Liveperch is an independent project. It is not affiliated with, endorsed by or s
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The parts Liveperch is built with, and their licences, are listed on its "About" screen and in [THIRD-PARTY-LICENSES.txt](src-tauri/licenses/THIRD-PARTY-LICENSES.txt), which the installers put next to the app.

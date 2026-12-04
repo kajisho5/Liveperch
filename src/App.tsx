@@ -5,11 +5,14 @@
 // The Units button opens the units screen (issue #13, Units.tsx), the Notices button the notices
 // screen (issue #14, Notices.tsx). "I have seen this" (issue #14) tells the core; when to play a
 // sound is the core's, sent as the event "chime" only while the person has the sound on.
-// The Record button opens the record screen (issue #15, Record.tsx).
+// The Record button opens the record screen (issue #15, Record.tsx), the About button the
+// "About" screen with the licences (issue #18, About.tsx).
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
 import symbol from "../assets/logo/symbol-white.svg";
+import { About } from "./About";
+import { aboutWords } from "./aboutText";
 import { Graph } from "./parts/Graph";
 import { toneColour } from "./parts/Marks";
 import { Road } from "./parts/Road";
@@ -73,7 +76,7 @@ function useChime() {
 export function App() {
   const { units, problems, latest, reload } = useUnits();
   const soundHeld = useChime();
-  const [view, setView] = useState<"main" | "units" | "notices" | "record">("main");
+  const [view, setView] = useState<"main" | "units" | "notices" | "record" | "about">("main");
   const [tested, setTested] = useState<Map<number, Tested>>(new Map());
   const w = words(lang);
   // Only one unit is shown: there is no approved screen for several (issue #12).
@@ -103,6 +106,8 @@ export function App() {
       </header>
       {view === "record" && unit ? (
         <Record lang={lang} unitId={unit.id} now={update && <Clock snap={update.snapshot} />} onBack={() => setView("main")} />
+      ) : view === "about" ? (
+        <About lang={lang} onBack={() => setView("main")} />
       ) : view === "notices" ? (
         <Notices lang={lang} onBack={() => setView("main")} />
       ) : view === "units" ? (
@@ -148,6 +153,13 @@ export function App() {
                 onClick={() => setView("notices")}
               >
                 {noticesWords(lang).notices}
+              </button>
+              <button
+                type="button"
+                className="h-[44px] rounded-full border border-edge px-[18px] text-[14px] font-semibold text-ink hover:bg-raised"
+                onClick={() => setView("about")}
+              >
+                {aboutWords(lang).about}
               </button>
             </div>
           </footer>

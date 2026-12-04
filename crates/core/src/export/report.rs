@@ -149,6 +149,9 @@ const FONT_400: &[u8] = include_bytes!("../../fonts/ibm-plex-sans-latin-400-norm
 const FONT_600: &[u8] = include_bytes!("../../fonts/ibm-plex-sans-latin-600-normal.woff2");
 /// The characters in the fonts above (Fontsource's "latin" part). Japanese falls to the PC's fonts.
 const LATIN: &str = "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD";
+/// The fonts' licence, which the SIL Open Font License asks to go with every copy of them: it is
+/// written into the report as a comment beside them (issue #18).
+pub const FONT_LICENCE: &str = include_str!("../../fonts/OFL.txt");
 const LOGO: &str = include_str!("../../../../assets/logo/logo-on-light.svg");
 const LOGO_SIZE: &str = r#"height="256" width="985.0""#;
 
@@ -247,6 +250,7 @@ pub fn report(record: &Record, lang: Lang, offset_minutes: i32, made_at: WallTim
 }
 
 fn style(o: &mut String) {
+    let _ = write!(o, "/* The typeface below is IBM Plex Sans (Latin part).\n\n{}*/\n", FONT_LICENCE.replace("*/", "* /"));
     for (weight, bytes) in [(400, FONT_400), (600, FONT_600)] {
         let _ = write!(
             o,

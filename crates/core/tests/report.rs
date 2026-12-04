@@ -98,6 +98,8 @@ fn the_notes_say_what_the_numbers_do_not() {
 #[test]
 fn nothing_is_fetched_when_it_opens() {
     for (_, html) in every_report() {
+        // The fonts' licence is a comment (see below); its own web address is text, not fetched.
+        let html = html.replace(export::FONT_LICENCE, "");
         assert!(html.contains(r#"<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:">"#));
         for never in ["<script", "<link", "<img", "<iframe", "<object", "<embed", "@import", "src=", "href=", "https:"] {
             assert!(!html.contains(never), "{never}");
@@ -110,6 +112,15 @@ fn nothing_is_fetched_when_it_opens() {
         // The only http is the logo's SVG name space, which is a name, not an address to fetch.
         let without = html.replace(r#"xmlns="http://www.w3.org/2000/svg""#, "").replace("http-equiv", "");
         assert!(!without.contains("http"));
+    }
+}
+
+#[test]
+fn the_fonts_licence_goes_with_them() {
+    for (_, html) in every_report() {
+        let comment = format!("/* The typeface below is IBM Plex Sans (Latin part).\n\n{}*/\n@font-face", export::FONT_LICENCE);
+        assert!(html.contains(&comment));
+        assert!(export::FONT_LICENCE.contains("SIL Open Font License, Version 1.1"));
     }
 }
 
