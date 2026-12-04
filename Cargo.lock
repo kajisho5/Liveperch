@@ -1782,6 +1782,10 @@ dependencies = [
 [[package]]
 name = "liveperch-fake-unit"
 version = "0.0.0"
+dependencies = [
+ "liveperch-core",
+ "serde_json",
+]
 
 [[package]]
 name = "lock_api"

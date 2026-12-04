@@ -8,3 +8,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+serde_json.workspace = true
+
+[dev-dependencies]
+liveperch-core = { path = "../core" }

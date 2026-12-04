@@ -29,6 +29,12 @@ jobs:
         run: cargo test
       - name: Lint (core, client, fake unit)
         run: cargo clippy --all-targets -- -D warnings
+      - name: The fake unit is not part of the app
+        run: |
+          # crates/fake-unit is for tests only. The app must not depend on it, directly or not.
+          if cargo tree -p liveperch -e normal,build --prefix none | grep liveperch-fake-unit; then
+            echo "the app depends on the fake unit" && exit 1
+          fi
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -79,6 +85,14 @@ jobs:
         run: cargo clippy -p liveperch -- -D warnings
       - name: Build
         run: npx tauri build
+      - name: The fake unit is not in the built app
+        shell: bash
+        run: |
+          # The fake unit's stream key marker would be in the program if the fake unit were built in.
+          exe=target/release/liveperch; [ -f "$exe.exe" ] && exe="$exe.exe"
+          if grep -aq LIVEPERCH-FAKE-STREAM-KEY "$exe"; then
+            echo "the fake unit is built into $exe" && exit 1
+          fi
       - name: Start the app (macOS)
         if: runner.os == 'macOS'
         run: |
