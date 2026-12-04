@@ -7,7 +7,7 @@
 
 **Blackmagic の配信用エンコーダーを、読むだけで見張るソフト。** LAN の中の Web Presenter HD / 4K、Streaming Encoder HD / 4K のそばに止まって状態を読み、キャッシュが増え始めたかを見せます。
 
-[ダウンロード](https://github.com/kajisho5/Liveperch/releases) · [説明書](manual.md) · [設計書](../design.ja.md) · [ロードマップ](../../ROADMAP.md) · [English](../../README.md)
+[紹介のページ](https://kajisho5.github.io/Liveperch/ja/) · [ダウンロード](https://github.com/kajisho5/Liveperch/releases) · [説明書](manual.md) · [設計書](../design.ja.md) · [ロードマップ](../../ROADMAP.md) · [English](../../README.md)
 
 > **いまの状態：試作のバージョン（0.2.0）です。実機ではまだ試していません。**
 > いままでに動かした相手は、Blackmagic の文書のとおりに返事をする作り物のサーバーだけです。知らせの数字は仮の値です。Windows のインストーラーには署名をしていません。Mac の `.dmg` は、0.2.0 の次のバージョンから署名と Apple の公証があります。何を確かめて、何を確かめていないかは、[説明書](manual.md#確かめたこと確かめていないこと)にまとめています。

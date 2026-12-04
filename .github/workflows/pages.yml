@@ -1,0 +1,72 @@
+name: page
+
+# The Liveperch page on GitHub Pages (site/, issue #36). Pull requests only build and check it;
+# main publishes it. Pages must be set to "GitHub Actions" in the repository's settings.
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "assets/**", "package.json", ".github/workflows/pages.yml"]
+  pull_request:
+    paths: ["site/**", "assets/**", "package.json", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the page
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+      - name: Type-check and build
+        run: npm run build
+      - name: Nothing is fetched from another host
+        run: |
+          # Links to GitHub are fine; anything the browser would load must be part of the page.
+          if grep -ohE 'url\([^)]*\)' dist/_astro/*.css | grep -vE '^url\((/Liveperch/_astro/|data:)'; then
+            echo "the CSS above points outside the page" && exit 1
+          fi
+          if grep -ohE '<(script|img|source|link|iframe)[^>]*(src|srcset|href)="https?://[^"]*"' dist/index.html dist/ja/index.html \
+            | grep -vE 'rel="(canonical|alternate)"'; then
+            echo "the page loads something from another host" && exit 1
+          fi
+          for face in ibm-plex-sans-latin ibm-plex-sans-condensed-latin ibm-plex-sans-jp; do
+            ls dist/_astro/$face-*.woff2 > /dev/null || { echo "$face is not in the page" && exit 1; }
+          done
+      - name: Both languages are there
+        run: |
+          grep -q '<html lang="en"' dist/index.html
+          grep -q '<html lang="ja"' dist/ja/index.html
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/dist
+
+  publish:
+    name: Publish the page
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

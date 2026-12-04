@@ -74,6 +74,16 @@
 
    一覧は `src-tauri/licenses/third-party.json` です。部品を変えたら、先に `python3 tools/licenses/collect.py` で作り直します。
 
+9. 紹介のページ（#36）を撮ります。`site` で組み立てて手元で開き、英語と日本語を、パソコンとスマホの幅で撮ります。ほかのアドレスから何かを読み込んだら、その URL を出して失敗で終わります。
+
+   ```bash
+   (cd site && npm run build && npx astro preview --port 4321)
+   ```
+
+   ```bash
+   node tools/screens/shoot-site.cjs /tmp/liveperch-shots http://localhost:4321/Liveperch/ 1
+   ```
+
 - 撮影には Playwright を使います。`package.json` には入れていないので、使える環境で動かしてください。
 - 窓とアプリの間のやり取り（Tauri）は、撮影のときだけ代わりの物に差し替えます。窓には、場面の JSON をそのまま渡します。
 - 作り物の本体は 127.0.0.1 で待ち受けます。アプリは LAN の外のアドレスを読まないので、アプリでは開けません。撮影の場面は、テストのときだけ入る切り替え（`test-on-this-pc`）で読んでいます。
