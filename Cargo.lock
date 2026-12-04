@@ -1774,6 +1774,10 @@ dependencies = [
 [[package]]
 name = "liveperch-core"
 version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "liveperch-fake-unit"
