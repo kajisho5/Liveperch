@@ -89,6 +89,34 @@ jobs:
           fi
           echo "$!" > app.pid
           sleep 20
+      - name: No command prompt, and an icon in the taskbar (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # 1. The .exe is a GUI program (PE subsystem 2), so Windows never opens a console for it.
+          #    A console program would be 3.
+          $bytes = [IO.File]::ReadAllBytes("target/release/liveperch.exe")
+          $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+          $subsystem = [BitConverter]::ToUInt16($bytes, $pe + 24 + 68)
+          "PE subsystem: $subsystem"
+          if ($subsystem -ne 2) { throw "liveperch.exe is not a GUI program, so a console window would open" }
+
+          # 2. Which processes have a visible window. Liveperch must have exactly its own window.
+          Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } |
+            Select-Object Id, ProcessName, MainWindowTitle | Format-Table -AutoSize | Out-String -Width 200
+          $app = @(Get-Process liveperch)
+          if ($app.Count -ne 1) { throw "expected one liveperch process, found $($app.Count)" }
+          if ($app[0].MainWindowTitle -ne "Liveperch") { throw "the Liveperch window was not found" }
+
+          # 3. The window has a large icon, which is what the taskbar shows.
+          Add-Type -Namespace Win32 -Name User -MemberDefinition @'
+          [DllImport("user32.dll")]
+          public static extern IntPtr SendMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+          '@
+          $WM_GETICON = 0x7F; $ICON_BIG = 1
+          $big = [Win32.User]::SendMessageW($app[0].MainWindowHandle, $WM_GETICON, [IntPtr]$ICON_BIG, [IntPtr]::Zero)
+          "Large icon handle: $big"
+          if ($big -eq [IntPtr]::Zero) { throw "the window has no large icon, so the taskbar shows Windows' plain icon" }
       - name: Take a picture of the screen (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
