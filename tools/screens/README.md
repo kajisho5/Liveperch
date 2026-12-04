@@ -24,6 +24,18 @@
    node tools/screens/shoot.cjs /tmp/liveperch-scenes /tmp/liveperch-shots http://localhost:4173/ 1
    ```
 
+4. 本体の登録の画面（#13）を撮ります。先に、作り物の本体を「試す」で読んだ結果を残します。そのあと、窓の中身を開いたまま撮影します。
+
+   ```bash
+   cargo run -p liveperch-client --example trials -- /tmp/liveperch-trials
+   ```
+
+   ```bash
+   node tools/screens/shoot-units.cjs /tmp/liveperch-trials/trials.json /tmp/liveperch-shots http://localhost:4173/ 1
+   ```
+
+   「試す」の結果と、入れたアドレスを断るかどうかは、中核が決めたものをそのまま使います。
+
 - 撮影には Playwright を使います。`package.json` には入れていないので、使える環境で動かしてください。
 - 窓とアプリの間のやり取り（Tauri）は、撮影のときだけ代わりの物に差し替えます。窓には、場面の JSON をそのまま渡します。
 - 作り物の本体は 127.0.0.1 で待ち受けます。アプリは LAN の外のアドレスを読まないので、アプリでは開けません。撮影の場面は、テストのときだけ入る切り替え（`test-on-this-pc`）で読んでいます。

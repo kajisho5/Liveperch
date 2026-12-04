@@ -2,46 +2,55 @@
 // screens approved on 2026-12-04). It gets everything from the app and decides nothing: the
 // road, the top sentence's subject and every number come from the core (crates/core/src/screen.rs).
 //
-// Not here yet: "I have seen this" (issue #14), the Units and Record buttons (issues #13, #15).
+// The Units button opens the units screen (issue #13, Units.tsx).
+// Not here yet: "I have seen this" (issue #14) and the Record button (issue #15).
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import symbol from "../assets/logo/symbol-white.svg";
 import { Graph } from "./parts/Graph";
 import { toneColour } from "./parts/Marks";
 import { Road } from "./parts/Road";
 import { hms, langOfThisPc, top, who, words, type Lang } from "./text";
-import type { Snapshot, UnitShown, UnitUpdate } from "./types";
+import type { Snapshot, UnitShown, UnitsShown, UnitUpdate } from "./types";
+import { Units, type Tested } from "./Units";
+import { unitsWords } from "./unitsText";
 
 const lang: Lang = langOfThisPc();
 document.documentElement.lang = lang;
 
-/** The units as registered, the latest update of the first one, and what went wrong at start. */
-function useFirstUnit() {
+/** The units as registered, the latest update of each, and what went wrong at start. */
+function useUnits() {
   const [units, setUnits] = useState<UnitShown[] | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
-  const [latest, setLatest] = useState<UnitUpdate | null>(null);
+  const [latest, setLatest] = useState<Map<number, UnitUpdate>>(new Map());
+  const reload = useCallback(() => {
+    invoke<UnitsShown>("units").then((s) => setUnits(s.units));
+  }, []);
   useEffect(() => {
     let stop: (() => void) | undefined;
     let gone = false;
     listen<UnitUpdate>("unit-update", (event) => {
-      // Only one unit is shown: there is no approved screen for several (issue #12).
-      if (event.payload.index === 0) setLatest(event.payload);
+      setLatest((m) => new Map(m).set(event.payload.id, event.payload));
     }).then((unlisten) => (gone ? unlisten() : (stop = unlisten)));
-    invoke<UnitShown[]>("units").then(setUnits);
+    reload();
     invoke<string[]>("start_problems").then(setProblems);
     return () => {
       gone = true;
       stop?.();
     };
-  }, []);
-  return { units, problems, latest };
+  }, [reload]);
+  return { units, problems, latest, reload };
 }
 
 export function App() {
-  const { units, problems, latest } = useFirstUnit();
+  const { units, problems, latest, reload } = useUnits();
+  const [view, setView] = useState<"main" | "units">("main");
+  const [tested, setTested] = useState<Map<number, Tested>>(new Map());
   const w = words(lang);
+  // Only one unit is shown: there is no approved screen for several (issue #12).
   const unit = units?.[0];
+  const update = unit ? latest.get(unit.id) : undefined;
   return (
     <main className="flex h-full min-h-[700px] min-w-[1100px] flex-col px-7 pt-[18px] pb-[24px]">
       <header className="flex h-[44px] items-center justify-between">
@@ -49,16 +58,38 @@ export function App() {
           <img src={symbol} alt="" width={26} height={26} />
           <h1 className="m-0 text-[15px] font-semibold leading-none">Liveperch</h1>
         </div>
-        {latest && <Clock snap={latest.snapshot} />}
+        {view === "main" && update && <Clock snap={update.snapshot} />}
       </header>
-      {units === null ? null : unit && latest ? (
-        <Watching unit={unit} snap={latest.snapshot} recordProblem={latest.record_problem} />
+      {view === "units" ? (
+        <Units
+          lang={lang}
+          tested={tested}
+          setTested={setTested}
+          problems={problems}
+          onBack={() => {
+            reload();
+            setView("main");
+          }}
+        />
       ) : (
-        <Empty problems={problems} registered={units.length > 0} />
+        <>
+          {units === null ? null : unit && update ? (
+            <Watching unit={unit} snap={update.snapshot} recordProblem={update.record_problem} />
+          ) : (
+            <Empty problems={problems} registered={units.length > 0} />
+          )}
+          <footer className="mt-auto flex h-[44px] items-center justify-between">
+            <p className="m-0 text-[14px] text-mute">{w.onlyReads}</p>
+            <button
+              type="button"
+              className="h-[44px] rounded-full border border-edge px-[18px] text-[14px] font-semibold text-ink hover:bg-raised"
+              onClick={() => setView("units")}
+            >
+              {unitsWords(lang).units}
+            </button>
+          </footer>
+        </>
       )}
-      <footer className="mt-auto flex h-[44px] items-center">
-        <p className="m-0 text-[14px] text-mute">{w.onlyReads}</p>
-      </footer>
     </main>
   );
 }
@@ -147,7 +178,7 @@ function Number({ label, sub, value, unit, top, colour }: { label: string; sub: 
   );
 }
 
-/** No unit to show yet. The first start and the units screen come with issue #13. */
+/** No unit to show yet. Units are registered on the units screen (Units.tsx). */
 function Empty({ problems, registered }: { problems: string[]; registered: boolean }) {
   const w = words(lang);
   return (

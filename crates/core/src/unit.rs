@@ -82,7 +82,8 @@ impl fmt::Display for ReadUrl {
 pub struct UnitAddress(IpAddr);
 
 /// Why an address was refused.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AddressRefusal {
     /// Nothing was written.
     Empty,
@@ -226,7 +227,8 @@ pub struct Unit {
 }
 
 /// Why a unit could not be added.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RegisterRefusal {
     /// Already [`MAX_UNITS`] units.
     Full,
@@ -257,8 +259,13 @@ impl Units {
         &self.units
     }
 
+    /// Already [`MAX_UNITS`]: no more can be added.
+    pub fn is_full(&self) -> bool {
+        self.units.len() >= MAX_UNITS
+    }
+
     pub fn add(&mut self, unit: Unit) -> Result<(), RegisterRefusal> {
-        if self.units.len() >= MAX_UNITS {
+        if self.is_full() {
             return Err(RegisterRefusal::Full);
         }
         if self.units.iter().any(|u| u.address == unit.address) {

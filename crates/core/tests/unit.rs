@@ -127,8 +127,10 @@ fn ipv6_urls_put_the_address_in_brackets() {
 fn a_fifth_unit_is_refused_with_the_reason() {
     let mut units = Units::default();
     for i in 1..=MAX_UNITS {
+        assert!(!units.is_full());
         units.add(unit(&format!("Unit {i}"), &format!("192.168.1.{}", 20 + i))).unwrap();
     }
+    assert!(units.is_full());
     assert_eq!(units.add(unit("Unit 5", "192.168.1.25")), Err(RegisterRefusal::Full));
     assert_eq!(units.list().len(), MAX_UNITS);
 }
