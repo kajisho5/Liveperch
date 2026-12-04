@@ -134,7 +134,9 @@ export type Refused =
   | { kind: "file_not_read" }
   | { kind: "not_saved"; detail: string }
   | { kind: "gone" }
-  | { kind: "tray_not_shown"; detail: string };
+  | { kind: "tray_not_shown"; detail: string }
+  | { kind: "no_record" }
+  | { kind: "record_not_read"; detail: string };
 
 /** "Test" (crates/core/src/trial.rs). */
 export type Reach = { kind: "reached" } | { kind: "no_connection"; detail: string } | { kind: "no_reply" };
@@ -164,4 +166,50 @@ export interface Trial {
   rest_api: RestApi;
   stream: Stream;
   can_read: boolean;
+}
+
+/** The record screen (crates/core/src/history.rs, issue #15). */
+export type NoticeKind =
+  | "cache_rose"
+  | "cache_stayed_high"
+  | "interrupted"
+  | "cache_very_high"
+  | "cache_filling_fast"
+  | "not_read_while_streaming";
+
+export type Trend = "rising" | "going_down";
+
+export type What =
+  | { kind: "started"; word: string }
+  | { kind: "status"; word: string; cache: number | null; then: Trend | null }
+  | { kind: "cache_rose"; from: number; to: number; over_ms: number }
+  | { kind: "notice"; notice: NoticeKind; level: Level; cache: number | null }
+  | { kind: "not_read" }
+  | { kind: "read_again"; word: string | null }
+  | { kind: "acknowledged" };
+
+export interface Happening {
+  t: number;
+  mark: Mark | null;
+  what: What;
+}
+
+export interface HistoryPoint {
+  t: number;
+  cache: number | null;
+  line: Line;
+  tone: Tone;
+}
+
+export interface History {
+  unit_name: string;
+  unit_address: string;
+  product_name: string | null;
+  from: number;
+  to: number;
+  runs: HistoryPoint[][];
+  marks: { t: number; mark: Mark }[];
+  /** Newest first. */
+  happened: Happening[];
+  cut_short: boolean;
 }

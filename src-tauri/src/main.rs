@@ -11,6 +11,8 @@ mod tray;
 
 use liveperch_client::{try_unit, watch, Http, UnitControl, Update};
 use liveperch_core::alert::Thresholds;
+use liveperch_core::export::{self, Lang};
+use liveperch_core::history::{self, History};
 use liveperch_core::monitor::Monitor;
 use liveperch_core::record;
 use liveperch_core::settings::{self, Settings};
@@ -79,6 +81,10 @@ enum Refused {
     Gone,
     /// The setting was saved, but the system did not take the tray mark.
     TrayNotShown { detail: String },
+    /// No record of this unit yet (it has not streamed since it was registered).
+    NoRecord,
+    /// The record could not be read.
+    RecordNotRead { detail: String },
 }
 
 /// One registered unit while the app runs.
@@ -298,6 +304,55 @@ fn set_settings(next: Settings, app: AppHandle) -> Result<(), Refused> {
     Ok(())
 }
 
+/// The record file of a unit that started last.
+fn latest_record(id: u64, shared: &Shared) -> Result<PathBuf, Refused> {
+    let (folder, address) = {
+        let registry = lock(shared);
+        let index = registry.index(id)?;
+        let units = registry.units.as_ref().ok_or(Refused::FileNotRead)?;
+        (registry.records.clone(), units.list()[index].address.to_string())
+    };
+    record::latest_of(&folder, &address)
+        .map_err(|e| Refused::RecordNotRead { detail: e.to_string() })?
+        .ok_or(Refused::NoRecord)
+}
+
+fn read_record(path: &std::path::Path) -> Result<record::Record, Refused> {
+    record::read(path).map_err(|e| Refused::RecordNotRead { detail: e.to_string() })
+}
+
+/// The record screen: the unit's stream going on, or its last one (issue #15).
+#[tauri::command]
+async fn record_view(id: u64, shared: tauri::State<'_, Shared>) -> Result<History, Refused> {
+    let path = latest_record(id, &shared)?;
+    Ok(history::history(&read_record(&path)?))
+}
+
+/// "Save as CSV": the person picks the place in the system's "Save" window, and the CSV is
+/// written there and nowhere else. `None`: the person closed the window without saving.
+#[tauri::command]
+async fn save_csv(
+    id: u64,
+    lang: Lang,
+    offset_minutes: i32,
+    app: AppHandle,
+    shared: tauri::State<'_, Shared>,
+) -> Result<Option<String>, Refused> {
+    use tauri_plugin_dialog::DialogExt;
+    let path = latest_record(id, &shared)?;
+    let text = export::csv(&read_record(&path)?, lang, offset_minutes);
+    let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("liveperch");
+    let mut dialog = app.dialog().file().set_file_name(format!("{name}.csv")).add_filter("CSV", &["csv"]);
+    if let Some(window) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&window);
+    }
+    // Waits for the person: this command runs off the main thread.
+    let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
+    let chosen = chosen.into_path().map_err(|e| Refused::NotSaved { detail: e.to_string() })?;
+    std::fs::write(&chosen, text).map_err(|e| Refused::NotSaved { detail: e.to_string() })?;
+    Ok(Some(chosen.display().to_string()))
+}
+
 /// "Test": asks the unit for its product and its stream state, and says how far it got.
 #[tauri::command]
 async fn test_unit(id: u64, shared: tauri::State<'_, Shared>) -> Result<Trial, Refused> {
@@ -312,6 +367,7 @@ async fn test_unit(id: u64, shared: tauri::State<'_, Shared>) -> Result<Trial, R
 
 fn main() {
     let result = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(StartProblems::default())
         .manage(Outside::default())
         .invoke_handler(tauri::generate_handler![
@@ -323,7 +379,9 @@ fn main() {
             test_unit,
             acknowledge,
             settings,
-            set_settings
+            set_settings,
+            record_view,
+            save_csv
         ])
         .setup(|app| {
             let (registry, problems) = start_watching(app.handle())?;

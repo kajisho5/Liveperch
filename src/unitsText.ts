@@ -2,6 +2,7 @@
 // English and Japanese. Every judgement comes from the core (crates/core/src/trial.rs and
 // unit.rs); this only writes it out. Where Liveperch cannot tell, the sentence says so.
 
+import { recordRefused } from "./recordText";
 import type { Lang } from "./text";
 import type { AddressRefusal, Mark, Refused, Trial } from "./types";
 
@@ -259,6 +260,10 @@ export function refusedText(lang: Lang, refused: Refused, typed: string, max: nu
     case "tray_not_shown":
       // Only from the notices screen (Notices.tsx), never from the units screen.
       return ja ? `トレイの印を出せませんでした：${refused.detail}` : `The tray mark could not be shown: ${refused.detail}`;
+    case "no_record":
+    case "record_not_read":
+      // Only from the record screen, never from the units screen: its own words.
+      return recordRefused(lang, refused);
   }
 }
 

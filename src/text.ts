@@ -36,7 +36,7 @@ function pad(n: number): string {
 }
 
 /** A span of time: "38 s", "1 min 40 s" / "38秒", "1分40秒". */
-function span(lang: Lang, ms: number): string {
+export function span(lang: Lang, ms: number): string {
   const s = Math.round(ms / 1000);
   const m = Math.floor(s / 60);
   const rest = s % 60;

@@ -10,7 +10,7 @@
 //! - No field holds a stream key, a passphrase or a destination URL (they are never read).
 //! - Times are this PC's clock, in milliseconds since 1970-01-01 UTC.
 
-use crate::alert::Kind;
+use crate::alert::{Kind, Level};
 use crate::reading::{Livestream, UnitStatus};
 use crate::state::STALE_AFTER;
 use serde::{Deserialize, Serialize};
@@ -123,7 +123,7 @@ impl Event {
 
 /// [`Kind`] as it is written in a record. Its own type, so that renaming a rule in the code
 /// cannot change files already written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NoticeKind {
     CacheRose,
@@ -144,6 +144,21 @@ impl From<Kind> for NoticeKind {
             Kind::CacheFillingFast => NoticeKind::CacheFillingFast,
             Kind::NotReadWhileStreaming => NoticeKind::NotReadWhileStreaming,
         }
+    }
+}
+
+impl NoticeKind {
+    /// How strong the notice is, as in [`Kind::level`].
+    pub fn level(self) -> Level {
+        let kind = match self {
+            NoticeKind::CacheRose => Kind::CacheRose,
+            NoticeKind::CacheStayedHigh => Kind::CacheStayedHigh,
+            NoticeKind::Interrupted => Kind::Interrupted,
+            NoticeKind::CacheVeryHigh => Kind::CacheVeryHigh,
+            NoticeKind::CacheFillingFast => Kind::CacheFillingFast,
+            NoticeKind::NotReadWhileStreaming => Kind::NotReadWhileStreaming,
+        };
+        kind.level()
     }
 }
 
@@ -223,7 +238,7 @@ fn utc_stamp(t: WallTime) -> String {
 }
 
 /// Days since 1970-01-01 to a date (H. Hinnant, "chrono-Compatible Low-Level Date Algorithms").
-fn civil_from_days(z: i64) -> (i64, u32, u32) {
+pub(crate) fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
@@ -354,6 +369,31 @@ pub fn range(record: &Record, from: WallTime, to: WallTime) -> Vec<Piece<'_>> {
         pieces.push(Piece::Read(run));
     }
     pieces
+}
+
+/// The record file in `folder` of the unit at `address` that started last: the stream going on,
+/// or the last one. Only the first line of each record file is read. A file whose first line is
+/// not a header of this format is passed over (it is not this version's record).
+pub fn latest_of(folder: &Path, address: &str) -> io::Result<Option<PathBuf>> {
+    let mut latest: Option<(WallTime, PathBuf)> = None;
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if !(name.starts_with(PREFIX) && name.ends_with(EXTENSION)) || !entry.file_type()?.is_file() {
+            continue;
+        }
+        let mut first = String::new();
+        io::BufRead::read_line(&mut io::BufReader::new(File::open(entry.path())?), &mut first)?;
+        let Ok(header) = serde_json::from_str::<Header>(&first) else { continue };
+        if header.format != FORMAT || header.unit_address != address {
+            continue;
+        }
+        if latest.as_ref().is_none_or(|(t, _)| header.started_at > *t) {
+            latest = Some((header.started_at, entry.path()));
+        }
+    }
+    Ok(latest.map(|(_, path)| path))
 }
 
 /// Removes the record files in `folder` that were last written more than `keep` before `now`.

@@ -18,7 +18,7 @@ export function MarkShape({ mark, cx, cy, r = 12 }: { mark: Mark; cx: number; cy
         <g>
           <circle cx={cx} cy={cy} r={r - 1} fill="none" stroke={INK} strokeWidth={2} />
           <path
-            d={`M${cx - 5} ${cy} L${cx - 1.5} ${cy + 3.5} L${cx + 5.5} ${cy - 4}`}
+            d={`M${cx - 5 * (r / 12)} ${cy} L${cx - 1.5 * (r / 12)} ${cy + 3.5 * (r / 12)} L${cx + 5.5 * (r / 12)} ${cy - 4 * (r / 12)}`}
             fill="none"
             stroke={INK}
             strokeWidth={2}

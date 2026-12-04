@@ -42,6 +42,22 @@
    node tools/screens/shoot-notices.cjs /tmp/liveperch-shots http://localhost:4173/ 1
    ```
 
+6. 記録の画面（#15）を撮ります。1で流した場面の記録から、中核が作る画面の中身と CSV を残してから撮影します。
+
+   ```bash
+   cargo run -p liveperch-core --example history -- /tmp/liveperch-scenes/records/p4-flushing/*.jsonl /tmp/liveperch-history/p4-flushing 540
+   ```
+
+   ```bash
+   cargo run -p liveperch-core --example history -- /tmp/liveperch-scenes/records/p8a-not-read/*.jsonl /tmp/liveperch-history/p8a-not-read 540
+   ```
+
+   ```bash
+   node tools/screens/shoot-record.cjs /tmp/liveperch-history /tmp/liveperch-scenes /tmp/liveperch-shots http://localhost:4173/ 1
+   ```
+
+   先に `mkdir -p /tmp/liveperch-history` でフォルダを作っておきます。CSV（`p4-flushing-ja.csv` など）は、表計算ソフトで開いて確かめます。
+
 - 撮影には Playwright を使います。`package.json` には入れていないので、使える環境で動かしてください。
 - 窓とアプリの間のやり取り（Tauri）は、撮影のときだけ代わりの物に差し替えます。窓には、場面の JSON をそのまま渡します。
 - 作り物の本体は 127.0.0.1 で待ち受けます。アプリは LAN の外のアドレスを読まないので、アプリでは開けません。撮影の場面は、テストのときだけ入る切り替え（`test-on-this-pc`）で読んでいます。

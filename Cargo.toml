@@ -30,6 +30,9 @@ tokio-tungstenite = { version = "0.30.0", default-features = false, features = [
 # Windows only: whether the taskbar is light, for the tray mark (issue #14). Reads the current
 # user's theme setting in the registry; writes nothing.
 winreg = "0.56.0"
+# The "Save" window of the system, for "Save as CSV" (issue #15). Opened from the app's own
+# code only: the window (JavaScript) is given no permission for it, nor for files.
+tauri-plugin-dialog = "2.9.0"
 
 [profile.release]
 opt-level = "s"
