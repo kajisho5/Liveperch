@@ -105,6 +105,16 @@ fn scenes() -> Vec<Scene> {
             shown_address: "192.0.2.21",
             script: play(|_| "Streaming", |_| 1, 4080).at(Duration::from_secs(end - 100), Change::StopReplying),
         },
+        // Idle the whole time (no stream): Liveperch's notice about itself may show (issue #19).
+        Scene {
+            id: "p13-idle",
+            shown_address: "192.0.2.21",
+            script: Script::new()
+                .at(Duration::ZERO, Change::Status("Idle".into()))
+                .at(Duration::ZERO, Change::Bitrate(0))
+                .at(Duration::ZERO, Change::Cache(Some(0)))
+                .at(Duration::ZERO, Change::Duration(None)),
+        },
         // Never read.
         Scene {
             id: "p8b-never-read",

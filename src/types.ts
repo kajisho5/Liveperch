@@ -80,6 +80,8 @@ export interface Snapshot {
   product_name: string | null;
   software_version: string | null;
   status: string | null;
+  /** Read now, and the unit says Idle (crates/core/src/monitor.rs). */
+  read_idle: boolean;
   road: Road;
   situation: Situation;
   since_last_reading_ms: number | null;
@@ -136,7 +138,8 @@ export type Refused =
   | { kind: "gone" }
   | { kind: "tray_not_shown"; detail: string }
   | { kind: "no_record" }
-  | { kind: "record_not_read"; detail: string };
+  | { kind: "record_not_read"; detail: string }
+  | { kind: "not_checked" };
 
 /** "Test" (crates/core/src/trial.rs). */
 export type Reach = { kind: "reached" } | { kind: "no_connection"; detail: string } | { kind: "no_reply" };
@@ -214,4 +217,39 @@ export interface History {
   /** Newest first. */
   happened: Happening[];
   cut_short: boolean;
+}
+
+/** One of Liveperch's own files, as the self-check found it (crates/core/src/selfcheck.rs). */
+export type FileCheck =
+  | { kind: "ok" }
+  | { kind: "missing" }
+  | { kind: "used_copy"; why: string; kept_as: string | null; copy_saved_at: number | null }
+  | { kind: "damaged"; why: string; kept_as: string | null }
+  | { kind: "newer"; format: number; kept_as: string | null; used_copy: boolean };
+
+export type FolderCheck = { kind: "writable" } | { kind: "not_writable"; detail: string };
+
+export interface SelfCheck {
+  checked_at: number;
+  units: FileCheck;
+  settings: FileCheck;
+  records: FolderCheck;
+  old_records_problem: string | null;
+}
+
+/** One record of Liveperch stopping unexpectedly (crates/core/src/crash.rs). */
+export interface CrashRecord {
+  format: number;
+  at: number;
+  app_version: string;
+  os: string;
+  message: string;
+  location: string | null;
+}
+
+/** The command `self_check`. */
+export interface CheckShown {
+  check: SelfCheck;
+  check_troubles: number;
+  crashes: { records: CrashRecord[]; unreadable: number; unseen: number };
 }

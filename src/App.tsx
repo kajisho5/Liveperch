@@ -6,15 +6,19 @@
 // screen (issue #14, Notices.tsx). "I have seen this" (issue #14) tells the core; when to play a
 // sound is the core's, sent as the event "chime" only while the person has the sound on.
 // The Record button opens the record screen (issue #15, Record.tsx), the About button the
-// "About" screen with the licences (issue #18, About.tsx).
+// "About" screen with the licences (issue #18, About.tsx), the Self-check button the self-check
+// screen (issue #19, Check.tsx). Liveperch's notice about itself sits in the top bar, only while
+// no unit is streaming or unread (docs/design.ja.md 14.9).
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
 import symbol from "../assets/logo/symbol-white.svg";
 import { About } from "./About";
 import { aboutWords } from "./aboutText";
+import { Check, missingFaces } from "./Check";
+import { checkWords, when } from "./checkText";
 import { Graph } from "./parts/Graph";
-import { toneColour } from "./parts/Marks";
+import { MarkShape, toneColour } from "./parts/Marks";
 import { Road } from "./parts/Road";
 import { hms, langOfThisPc, top, who, words, type Lang } from "./text";
 import { Notices } from "./Notices";
@@ -22,7 +26,7 @@ import { Record } from "./Record";
 import { recordWords } from "./recordText";
 import { noticesWords } from "./noticesText";
 import { chime, wakeSoundOnClick } from "./sound";
-import type { Level, Snapshot, UnitShown, UnitsShown, UnitUpdate } from "./types";
+import type { CheckShown, Level, Snapshot, UnitShown, UnitsShown, UnitUpdate } from "./types";
 import { Units, type Tested } from "./Units";
 import { unitsWords } from "./unitsText";
 
@@ -54,6 +58,22 @@ function useUnits() {
   return { units, problems, latest, reload };
 }
 
+/** The self-check made at the start, and the typefaces the window could not load. */
+function useSelfCheck() {
+  const [shown, setShown] = useState<CheckShown | null>(null);
+  const [faces, setFaces] = useState<string[]>([]);
+  const reload = useCallback(() => {
+    invoke<CheckShown>("self_check")
+      .then(setShown)
+      .catch(() => setShown(null));
+  }, []);
+  useEffect(() => {
+    reload();
+    void missingFaces().then(setFaces);
+  }, [reload]);
+  return { shown, faces, reload };
+}
+
 /** Plays what the app sends. True while a sound could not play because the system held it back. */
 function useChime() {
   const [held, setHeld] = useState(false);
@@ -76,18 +96,22 @@ function useChime() {
 export function App() {
   const { units, problems, latest, reload } = useUnits();
   const soundHeld = useChime();
-  const [view, setView] = useState<"main" | "units" | "notices" | "record" | "about">("main");
+  const self = useSelfCheck();
+  const [view, setView] = useState<"main" | "units" | "notices" | "record" | "about" | "check">("main");
   const [tested, setTested] = useState<Map<number, Tested>>(new Map());
   const w = words(lang);
   // Only one unit is shown: there is no approved screen for several (issue #12).
   const unit = units?.[0];
   const update = unit ? latest.get(unit.id) : undefined;
+  // Liveperch's notice about itself waits while any unit is streaming or not read (14.3).
+  const quiet = units !== null && units.every((u) => latest.get(u.id)?.snapshot.read_idle === true);
   return (
     <main className="flex h-full min-h-[700px] min-w-[1100px] flex-col px-7 pt-[18px] pb-[24px]">
       <header className="flex h-[44px] items-center justify-between">
         <div className="flex items-center gap-3">
           <img src={symbol} alt="" width={26} height={26} />
           <h1 className="m-0 text-[15px] font-semibold leading-none">Liveperch</h1>
+          {view === "main" && quiet && self.shown && <OwnNotice shown={self.shown} faces={self.faces} onOpen={() => setView("check")} />}
         </div>
         {view === "main" && update && (
           <div className="flex items-center gap-[18px]">
@@ -108,6 +132,16 @@ export function App() {
         <Record lang={lang} unitId={unit.id} now={update && <Clock snap={update.snapshot} />} onBack={() => setView("main")} />
       ) : view === "about" ? (
         <About lang={lang} onBack={() => setView("main")} />
+      ) : view === "check" && self.shown ? (
+        <Check
+          lang={lang}
+          shown={self.shown}
+          faces={self.faces}
+          onBack={() => {
+            self.reload();
+            setView("main");
+          }}
+        />
       ) : view === "notices" ? (
         <Notices lang={lang} onBack={() => setView("main")} />
       ) : view === "units" ? (
@@ -156,6 +190,14 @@ export function App() {
               </button>
               <button
                 type="button"
+                className="h-[44px] rounded-full border border-edge px-[18px] text-[14px] font-semibold text-ink enabled:hover:bg-raised disabled:text-faint"
+                disabled={self.shown === null}
+                onClick={() => setView("check")}
+              >
+                {checkWords(lang).open}
+              </button>
+              <button
+                type="button"
                 className="h-[44px] rounded-full border border-edge px-[18px] text-[14px] font-semibold text-ink hover:bg-raised"
                 onClick={() => setView("about")}
               >
@@ -166,6 +208,28 @@ export function App() {
         </>
       )}
     </main>
+  );
+}
+
+/** Liveperch's notice about itself, beside the name: it stopped unexpectedly since the person
+ * last looked, or the self-check found something. Amber "look at this" only, never red: red is
+ * kept for the stream. */
+function OwnNotice({ shown, faces, onOpen }: { shown: CheckShown; faces: string[]; onOpen: () => void }) {
+  const w = checkWords(lang);
+  const troubles = shown.check_troubles + (faces.length > 0 ? 1 : 0);
+  const newest = shown.crashes.records[0];
+  const text = shown.crashes.unseen > 0 && newest ? w.lastTime(when(newest.at, lang)) : troubles > 0 ? w.look(troubles) : null;
+  if (text === null) return null;
+  return (
+    <div className="ml-[22px] flex items-center gap-[10px]">
+      <svg width={20} height={20} className="shrink-0" aria-hidden>
+        <MarkShape mark="look_at_this" cx={10} cy={10} r={10} />
+      </svg>
+      <p className="m-0 text-[14px] leading-[20px]">{text}</p>
+      <button type="button" className="ml-[4px] h-[44px] rounded-full border border-edge px-[18px] text-[14px] font-semibold text-ink hover:bg-raised" onClick={onOpen}>
+        {w.open}
+      </button>
+    </div>
   );
 }
 

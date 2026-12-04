@@ -102,6 +102,16 @@ The stream key, passphrase and destination URL are never in a record: Liveperch 
 
 Both are written only where you choose in the system's Save window.
 
+### Self-check, and when Liveperch stopped unexpectedly
+
+Each time it starts, Liveperch checks its own files and typefaces (the self-check). "Self-check" at the bottom shows what it found. It checks the typefaces inside the app, the files of registered units and settings, and the records folder. It only says what it found: it fetches nothing and fixes nothing.
+
+When Liveperch, or a part of it such as reading a unit, stops unexpectedly, it keeps the time, its version, the system and the error text in the `crashes` folder on this PC. It sends them nowhere. Some ways of stopping leave no record, such as a forced quit or a power cut.
+
+When there is a record you have not seen, or the self-check found something to look at, one line says so at the top of the main screen. It shows only when no unit is registered, or every registered unit is read and reports Idle. It never shows while a unit streams.
+
+"Write to a file" on the self-check screen puts the results and the records into one text file, where you choose in the Save window. The error text can hold folder names from this PC. Read the file before you hand it to anyone.
+
 ### Where things are kept, and how to delete them
 
 The records, the registered units and the settings are in this folder:
@@ -116,6 +126,7 @@ The records, the registered units and the settings are in this folder:
 | Sound and tray mark settings | `settings.json` |
 | The last good copy of the two files above | `units.json.good`, `settings.json.good` |
 | A file that could not be read | `units.json.damaged` and so on. A file written by a newer Liveperch is kept as `units.json.format-2` and so on |
+| Records of Liveperch stopping unexpectedly | the `crashes` folder. Those older than 30 days, and beyond the newest 50, are deleted at start |
 
 Liveperch never deletes a file that could not be read. It sets the file aside under the names above, uses the last good copy, and says so in the window.
 
