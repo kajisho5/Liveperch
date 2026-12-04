@@ -1,11 +1,16 @@
-# Liveperch
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/logo-on-dark.svg">
+    <img src="assets/logo/logo-on-light.svg" height="64" alt="Liveperch">
+  </picture>
+</p>
 
 **A read-only watcher for Blackmagic streaming encoders.** It sits next to a Web Presenter HD / 4K or Streaming Encoder HD / 4K on your LAN, reads its state, and shows whether the cache is starting to fill.
 
 [Design document (Japanese)](docs/design.ja.md) · [Roadmap (Japanese)](ROADMAP.md) · [Screen mock-ups](docs/design/screens/) · [日本語](docs/ja/README.md)
 
-> **Status: design draft, waiting for approval. Nothing is built and there is nothing to download.**
-> The design document, three logo concepts and the screen mock-ups were written on 2026-12-04. No application code exists in this repository yet.
+> **Status: design draft, waiting for approval (the logo is decided). Nothing is built and there is nothing to download.**
+> The design document, the logo and the screen mock-ups were made on 2026-12-04. No application code exists in this repository yet.
 
 ![Design mock-up of the Liveperch window: a line runs from the unit through a cache gauge to the destination, above a chart of bitrate and cache](docs/design/screens/P2-Filling.png)
 
