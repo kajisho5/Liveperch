@@ -1,5 +1,7 @@
-//! Writing a record out (docs/design.ja.md chapter 8; issue #15): CSV, for a spreadsheet.
+//! Writing a record out (docs/design.ja.md chapter 8): CSV, for a spreadsheet (issue #15), and
+//! the report, for the people the stream is for ([`report`], issue #16).
 //!
+//! The CSV:
 //! - One row a reading and one row an event, in the record's order. The first row names each
 //!   column and its unit.
 //! - A time when the unit was not read has no rows: nothing is filled in.
@@ -12,6 +14,9 @@
 
 use crate::record::{Event, Line, NoticeKind, Record, WallTime};
 use crate::alert::Level;
+
+mod report;
+pub use report::{maker, notes, report};
 
 /// The language of the column names and the events. The unit's words are never translated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]

@@ -2,9 +2,9 @@
 // stream going on, or the last one, from its start to its last line. Everything shown comes
 // from the core (crates/core/src/history.rs). Where the unit was not read, nothing is drawn.
 //
-// "Save as CSV" opens the system's "Save" window from the app (src-tauri/src/main.rs): the
-// person picks the place, and the window itself is given no permission for files.
-// Not here yet: "Save a report" (issue #16).
+// "Save as CSV" and "Save a report" (issue #16) open the system's "Save" window from the app
+// (src-tauri/src/main.rs): the person picks the place, and the window itself is given no
+// permission for files. The CSV and the report are made by the core (crates/core/src/export.rs).
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MarkShape, RoadLine, toneColour } from "./parts/Marks";
@@ -84,9 +84,9 @@ export function Record({ lang, unitId, now, onBack }: { lang: Lang; unitId: numb
     return () => clearInterval(timer);
   }, [read]);
 
-  const save = async () => {
+  const save = async (command: "save_csv" | "save_report") => {
     try {
-      const path = await invoke<string | null>("save_csv", { id: unitId, lang, offsetMinutes: -new Date().getTimezoneOffset() });
+      const path = await invoke<string | null>(command, { id: unitId, lang, offsetMinutes: -new Date().getTimezoneOffset() });
       if (path !== null) setSaved({ text: w.saved(path), bad: false });
     } catch (e) {
       setSaved({ text: recordRefused(lang, e as Refused), bad: true });
@@ -98,13 +98,22 @@ export function Record({ lang, unitId, now, onBack }: { lang: Lang; unitId: numb
       <div className="absolute top-[-44px] right-0 flex h-[44px] items-center gap-[18px]">
         {now}
         {history && (
-          <button
-            type="button"
-            className="h-[44px] rounded-full border border-edge px-[18px] text-[14px] font-semibold text-ink hover:bg-raised"
-            onClick={() => void save()}
-          >
-            {w.saveCsv}
-          </button>
+          <>
+            <button
+              type="button"
+              className="h-[44px] rounded-full border border-edge px-[18px] text-[14px] font-semibold text-ink hover:bg-raised"
+              onClick={() => void save("save_csv")}
+            >
+              {w.saveCsv}
+            </button>
+            <button
+              type="button"
+              className="h-[44px] rounded-full bg-ink px-[18px] text-[14px] font-semibold text-panel hover:opacity-90"
+              onClick={() => void save("save_report")}
+            >
+              {w.saveReport}
+            </button>
+          </>
         )}
         <button
           type="button"
