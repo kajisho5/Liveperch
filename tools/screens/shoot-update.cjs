@@ -29,7 +29,7 @@ const shots = [
   { id: 'p15-waits-while-streaming', scene: 'p1-calm', shown: { ...base0, cannot_look: 'on_air', outcome: { kind: 'newer', release: release('0.3.0', 'Liveperch_0.3.0_x64-setup.exe'), major: false } } },
   { id: 'p16-update-ask', scene: 'p13-idle', open: 'line', shown: { ...base0, consent: 'not_asked', last_at: null, cannot_look: 'not_allowed', outcome: { kind: 'not_yet' } } },
   { id: 'p16-update-newer', scene: 'p13-idle', open: 'line', shown: { ...base0, outcome: { kind: 'newer', release: release('0.3.0', 'Liveperch_0.3.0_x64-setup.exe'), major: false } } },
-  { id: 'p16-update-major', scene: 'p13-idle', open: 'line', shown: { ...base0, os: 'macos', version: '0.9.3', outcome: { kind: 'newer', release: release('1.0.0', 'Liveperch_1.0.0_aarch64.dmg'), major: true } } },
+  { id: 'p16-update-major', scene: 'p13-idle', open: 'line', shown: { ...base0, os: 'macos', version: '0.9.3', outcome: { kind: 'newer', release: release('1.0.0', 'Liveperch-1.0.0.dmg'), major: true } } },
   {
     id: 'p16-update-failed',
     scene: 'p1-calm',

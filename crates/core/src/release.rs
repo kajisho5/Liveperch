@@ -42,13 +42,14 @@ impl Os {
         }
     }
 
-    /// The end of the name of the installer built for this system (`.github/workflows/build.yml`:
-    /// `Liveperch_0.2.0_x64-setup.exe`, `Liveperch_0.2.0_aarch64.dmg`). There is no Mac app for
-    /// Intel (chapter 17).
+    /// The end of the name of the installer built for this system (`.github/workflows/build.yml`):
+    /// `Liveperch_0.3.0_x64-setup.exe`; on a Mac, the notarized `Liveperch-0.3.0.dmg` from
+    /// kajisho5/runway (0.2.0's was `Liveperch_0.2.0_aarch64.dmg`). A release holds one `.dmg`
+    /// only: there is no Mac app for Intel (chapter 17).
     fn installer_suffix(self) -> Option<&'static str> {
         match self {
             Os::Windows => Some("_x64-setup.exe"),
-            Os::Macos => Some("_aarch64.dmg"),
+            Os::Macos => Some(".dmg"),
             Os::Other => None,
         }
     }
@@ -207,7 +208,7 @@ mod tests {
             "tag_name": tag,
             "published_at": "2026-12-04T10:57:33Z",
             "html_url": page,
-            "assets": [{ "name": "Liveperch_0.3.0_aarch64.dmg" }, { "name": "Liveperch_0.3.0_x64-setup.exe" }],
+            "assets": [{ "name": "Liveperch-0.3.0.dmg" }, { "name": "Liveperch_0.3.0_x64-setup.exe" }],
             "body": "notes"
         })
         .to_string()
@@ -222,7 +223,7 @@ mod tests {
         assert_eq!(r.published, WallTime(1_796_381_853_000));
         assert_eq!(r.page, PAGE);
         assert_eq!(r.file.as_deref(), Some("Liveperch_0.3.0_x64-setup.exe"));
-        assert_eq!(parse_latest(&answer("0.3.0", PAGE), Os::Macos).unwrap().file.as_deref(), Some("Liveperch_0.3.0_aarch64.dmg"));
+        assert_eq!(parse_latest(&answer("0.3.0", PAGE), Os::Macos).unwrap().file.as_deref(), Some("Liveperch-0.3.0.dmg"));
         assert_eq!(parse_latest(&answer("v0.3.0", PAGE), Os::Other).unwrap().file, None);
     }
 
