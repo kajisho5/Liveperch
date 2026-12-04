@@ -114,6 +114,10 @@ The records, the registered units and the settings are in this folder:
 | Records (one per stream) | the `records` folder |
 | Registered units | `units.json` |
 | Sound and tray mark settings | `settings.json` |
+| The last good copy of the two files above | `units.json.good`, `settings.json.good` |
+| A file that could not be read | `units.json.damaged` and so on. A file written by a newer Liveperch is kept as `units.json.format-2` and so on |
+
+Liveperch never deletes a file that could not be read. It sets the file aside under the names above, uses the last good copy, and says so in the window.
 
 When it starts, Liveperch deletes the records last written more than 30 days before. To delete them sooner, close Liveperch and delete the files in `records`. Deleting the whole folder also deletes the registered units and the settings.
 

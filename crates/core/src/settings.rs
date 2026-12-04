@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
-use std::io;
+use crate::store::{self, Loaded, Unreadable};
 use std::path::Path;
 
 /// The version of the file's shape. A file with any other number is not read.
@@ -29,10 +29,9 @@ struct SettingsFile {
     tray: bool,
 }
 
-/// Why the file of settings was not read. Everything stays off then.
+/// Why the text of the file of settings was not read.
 #[derive(Debug)]
 pub enum LoadError {
-    Open(io::Error),
     /// Not the shape Liveperch writes.
     Unreadable(String),
     /// Written by another version of the file's shape.
@@ -42,7 +41,6 @@ pub enum LoadError {
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            LoadError::Open(e) => write!(f, "the file of settings could not be opened: {e}"),
             LoadError::Unreadable(e) => write!(f, "the file of settings is not in a shape Liveperch knows: {e}"),
             LoadError::UnknownFormat(n) => write!(f, "the file of settings has format {n}; this version reads format {FILE_FORMAT}"),
         }
@@ -51,13 +49,17 @@ impl fmt::Display for LoadError {
 
 impl std::error::Error for LoadError {}
 
-/// Reads the settings. A missing file means the start: everything off.
-pub fn load(path: &Path) -> Result<Settings, LoadError> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => from_json(&text),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Settings::default()),
-        Err(e) => Err(LoadError::Open(e)),
-    }
+/// Reads the settings. A missing file means the start: everything off. A file that cannot be
+/// read is set aside and the last good copy is used (`store`); `state` says what happened.
+pub fn load(path: &Path) -> Loaded<Settings> {
+    store::load(path, read)
+}
+
+fn read(text: &str) -> Result<Settings, Unreadable> {
+    from_json(text).map_err(|e| match e {
+        LoadError::UnknownFormat(n) if n > FILE_FORMAT => Unreadable::Newer(n),
+        e => Unreadable::Bad(e.to_string()),
+    })
 }
 
 pub fn from_json(text: &str) -> Result<Settings, LoadError> {
@@ -78,11 +80,8 @@ pub fn to_json(settings: &Settings) -> String {
     serde_json::to_string_pretty(&file).expect("the file of settings is plain values")
 }
 
-/// Saves the settings: written next to the file first, then moved over it.
-pub fn save(path: &Path, settings: &Settings) -> io::Result<()> {
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp = Path::new(&tmp);
-    std::fs::write(tmp, to_json(settings))?;
-    std::fs::rename(tmp, path)
+/// Saves the settings: written next to the file first, then moved over it. The file it replaces
+/// is kept as the copy (`store`).
+pub fn save(path: &Path, settings: &Settings) -> Result<(), String> {
+    store::save(path, &to_json(settings), read)
 }

@@ -17,6 +17,7 @@ use liveperch_core::monitor::Monitor;
 use liveperch_core::record;
 use liveperch_core::settings::{self, Settings};
 use liveperch_core::state::Mark;
+use liveperch_core::store::FileState;
 use liveperch_core::trial::Trial;
 use liveperch_core::unit::{self, AddressRefusal, RegisterRefusal, Unit, UnitAddress, Units, MAX_UNITS};
 use serde::Serialize;
@@ -194,7 +195,7 @@ impl Registry {
     fn change(&mut self, make: impl FnOnce(&mut Units) -> Result<(), Refused>) -> Result<(), Refused> {
         let mut units = self.units.clone().ok_or(Refused::FileNotRead)?;
         make(&mut units)?;
-        unit::save(&self.file, &units).map_err(|e| Refused::NotSaved { detail: e.to_string() })?;
+        unit::save(&self.file, &units).map_err(|detail| Refused::NotSaved { detail })?;
         self.units = Some(units);
         Ok(())
     }
@@ -292,7 +293,7 @@ fn set_settings(next: Settings, app: AppHandle) -> Result<(), Refused> {
     let marks = {
         let mut state = outside(&app);
         let file = state.file.clone().ok_or(Refused::NotSaved { detail: "the folder for settings is not known".into() })?;
-        settings::save(&file, &next).map_err(|e| Refused::NotSaved { detail: e.to_string() })?;
+        settings::save(&file, &next).map_err(|detail| Refused::NotSaved { detail })?;
         state.settings = next;
         state.marks.values().copied().collect::<Vec<_>>()
     };
@@ -430,14 +431,11 @@ fn start_watching(app: &AppHandle) -> Result<(Registry, Vec<String>), Box<dyn st
         problems.push(format!("old records could not be removed: {e}"));
     }
     let settings_file = data.join("settings.json");
-    let loaded = match settings::load(&settings_file) {
-        Ok(s) => s,
-        Err(e) => {
-            // Everything stays off. Changing a setting writes a new file over this one.
-            problems.push(e.to_string());
-            Settings::default()
-        }
-    };
+    // A file that cannot be read is set aside and the last good copy is used (core `store`).
+    // With no copy, everything stays off; changing a setting writes a new file.
+    let loaded = settings::load(&settings_file);
+    problems.extend(loaded.state.problem("settings.json"));
+    let loaded = loaded.value.unwrap_or_default();
     {
         let mut state = outside(app);
         state.settings = loaded;
@@ -449,13 +447,15 @@ fn start_watching(app: &AppHandle) -> Result<(Registry, Vec<String>), Box<dyn st
         }
     }
     let file = data.join("units.json");
-    let units = match unit::load(&file) {
-        Ok(units) => Some(units),
-        Err(e) => {
-            // The file is left as it is, and nothing is read or changed until it is fixed.
-            problems.push(e.to_string());
-            None
-        }
+    // A file that cannot be read is set aside and the last good copy is used (core `store`).
+    // With no copy, no unit is registered and new ones can be. Only a file that could not be
+    // set aside blocks changes, so that nothing is written over it.
+    let loaded = unit::load(&file);
+    problems.extend(loaded.state.problem("units.json"));
+    let units = match (loaded.value, &loaded.state) {
+        (Some(units), _) => Some(units),
+        (None, FileState::Damaged { kept_as: None, .. } | FileState::Newer { kept_as: None, .. }) => None,
+        (None, _) => Some(Units::default()),
     };
     let mut registry = Registry { units: None, entries: Vec::new(), next_id: 1, file, records, http: Http::new()?, app: app.clone() };
     for unit in units.iter().flat_map(Units::list) {

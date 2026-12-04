@@ -13,8 +13,8 @@
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
-use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use crate::store::{self, Loaded, Unreadable};
 use std::path::Path;
 
 /// How many units can be registered (decided 2026-12-04, docs/design.ja.md chapter 17).
@@ -309,12 +309,9 @@ struct UnitInFile {
     destination_note: String,
 }
 
-/// Why the file of registered units was not read. Nothing in the file is used then, and the file
-/// is left as it is.
+/// Why the text of the file of registered units was not read. Nothing in it is used then.
 #[derive(Debug)]
 pub enum LoadError {
-    /// The file exists but could not be opened.
-    Open(io::Error),
     /// Not the shape Liveperch writes (broken JSON, a field it does not know, a missing field).
     Unreadable(String),
     /// Written by another version of the file's shape.
@@ -328,7 +325,6 @@ pub enum LoadError {
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            LoadError::Open(e) => write!(f, "the file of units could not be opened: {e}"),
             LoadError::Unreadable(e) => write!(f, "the file of units is not in a shape Liveperch knows: {e}"),
             LoadError::UnknownFormat(n) => write!(f, "the file of units has format {n}; this version reads format {FILE_FORMAT}"),
             LoadError::Address { index, refusal } => write!(f, "unit {} in the file: {refusal}", index + 1),
@@ -339,14 +335,19 @@ impl fmt::Display for LoadError {
 
 impl std::error::Error for LoadError {}
 
-/// Reads the registered units. A missing file means no units yet.
-pub fn load(path: &Path) -> Result<Units, LoadError> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Units::default()),
-        Err(e) => return Err(LoadError::Open(e)),
-    };
-    from_json(&text)
+/// Reads the registered units. A missing file means no units yet. A file that cannot be read
+/// is set aside and the last good copy is used (`store`); `state` says what happened.
+pub fn load(path: &Path) -> Loaded<Units> {
+    store::load(path, read)
+}
+
+/// The text of the file, read for `store`: a file from a newer Liveperch is told apart from a
+/// damaged one.
+fn read(text: &str) -> Result<Units, Unreadable> {
+    from_json(text).map_err(|e| match e {
+        LoadError::UnknownFormat(n) if n > FILE_FORMAT => Unreadable::Newer(n),
+        e => Unreadable::Bad(e.to_string()),
+    })
 }
 
 /// Reads the registered units from the text of the file.
@@ -392,11 +393,8 @@ pub fn to_json(units: &Units) -> String {
 }
 
 /// Saves the registered units. The text is written to a file next to it first and then moved
-/// over it, so a crash in the middle never leaves half a file.
-pub fn save(path: &Path, units: &Units) -> io::Result<()> {
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp = Path::new(&tmp);
-    std::fs::write(tmp, to_json(units))?;
-    std::fs::rename(tmp, path)
+/// over it, so a crash in the middle never leaves half a file; the file it replaces is kept as
+/// the copy (`store`).
+pub fn save(path: &Path, units: &Units) -> Result<(), String> {
+    store::save(path, &to_json(units), read)
 }
