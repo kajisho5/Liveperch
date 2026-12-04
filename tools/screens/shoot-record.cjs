@@ -3,7 +3,8 @@
 // usage: node shoot-record.cjs <history dir> <scenes dir> <out dir> <base url> [scale]
 //
 // The stand-in answers the record screen with what the core made of a record of the fake unit
-// (`cargo run -p liveperch-core --example history`), and "Save as CSV" with a made-up place.
+// (`cargo run -p liveperch-core --example history`), and "Save as CSV" and "Save a report" with
+// a made-up place.
 // The top right shows the unit now: the scene's latest update (`--example screens`), as in the app.
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -16,11 +17,12 @@ fs.mkdirSync(outDir, { recursive: true });
 const names = { en: 'Main', ja: 'メイン' };
 const read = (name) => JSON.parse(fs.readFileSync(path.join(historyDir, `${name}.json`), 'utf8'));
 
-/** Each scene: what `record_view` answers, and whether "Save as CSV" is pressed. */
+/** Each scene: what `record_view` answers, and which "Save" button is pressed, if any. */
 const scenes = [
   { id: 'p6-record', history: 'p4-flushing', save: false },
   { id: 'p6-not-read', history: 'p8a-not-read', save: false },
-  { id: 'p6-saved', history: 'p4-flushing', save: true },
+  { id: 'p6-saved', history: 'p4-flushing', save: 'csv' },
+  { id: 'p6-report-saved', history: 'p4-flushing', save: 'report' },
   { id: 'p6-no-record', history: null, save: false },
 ];
 
@@ -45,6 +47,7 @@ function bridge(history, lang, update) {
           return history;
         }
         if (cmd === 'save_csv') return 'C:\\\\Users\\\\example\\\\Documents\\\\liveperch-20261204T092025Z-192.0.2.21.csv';
+        if (cmd === 'save_report') return 'C:\\\\Users\\\\example\\\\Documents\\\\liveperch-20261204T092025Z-192.0.2.21.html';
         throw new Error('not in the stand-in: ' + cmd);
       },
     };
@@ -53,7 +56,7 @@ function bridge(history, lang, update) {
 
 (async () => {
   const browser = await chromium.launch();
-  const words = { en: { record: 'Record', save: 'Save as CSV' }, ja: { record: '記録', save: 'CSV で保存' } };
+  const words = { en: { record: 'Record', csv: 'Save as CSV', report: 'Save a report' }, ja: { record: '記録', csv: 'CSV で保存', report: '報告を保存' } };
   for (const lang of ['en', 'ja']) {
     const w = words[lang];
     for (const scene of scenes) {
@@ -78,7 +81,7 @@ function bridge(history, lang, update) {
       });
       await page.getByRole('button', { name: w.record, exact: true }).click();
       await page.waitForTimeout(200);
-      if (scene.save) await page.getByRole('button', { name: w.save, exact: true }).click();
+      if (scene.save) await page.getByRole('button', { name: w[scene.save], exact: true }).click();
       await page.evaluate(() => document.activeElement?.blur?.());
       await page.mouse.move(0, 0);
       await page.evaluate(() => document.fonts.ready);

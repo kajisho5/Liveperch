@@ -27,6 +27,8 @@ const ROSE_WINDOW_MS: u64 = 30_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct HistoryPoint {
     pub t: WallTime,
+    /// As the unit returned it, in bits per second (the report draws it, issue #16).
+    pub bitrate: u64,
     pub cache: Option<u64>,
     /// The state line's look at this second.
     pub line: Line,
@@ -153,7 +155,7 @@ pub fn history(record: &Record) -> History {
         replay.apply(line);
         if let RecordLine::Sample(sample) = line {
             let road = replay.road();
-            points.insert(sample.t, HistoryPoint { t: sample.t, cache: sample.cache, line: road.out, tone: road.tone });
+            points.insert(sample.t, HistoryPoint { t: sample.t, bitrate: sample.bitrate, cache: sample.cache, line: road.out, tone: road.tone });
         }
     }
     let runs = record::range(record, header.started_at, to)

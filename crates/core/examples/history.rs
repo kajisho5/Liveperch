@@ -1,6 +1,7 @@
-//! Reads one record file and writes what the record screen shows (`<out>.json`) and its CSV in
-//! English and Japanese (`<out>-en.csv`, `<out>-ja.csv`), for the screenshots of issue #15
-//! (tools/screens/README.md). Not part of the app.
+//! Reads one record file and writes what the record screen shows (`<out>.json`), its CSV in
+//! English and Japanese (`<out>-en.csv`, `<out>-ja.csv`), for the screenshots of issue #15, and
+//! its report (`<out>-en.html`, `<out>-ja.html`), for issue #16 (tools/screens/README.md). The
+//! report says it was made at the record's last line. Not part of the app.
 //!
 //! usage: cargo run -p liveperch-core --example history -- <record.jsonl> <out> [offset minutes]
 
@@ -17,5 +18,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::write(format!("{out}.json"), serde_json::to_string(&history::history(&record))?)?;
     std::fs::write(format!("{out}-en.csv"), export::csv(&record, Lang::En, offset))?;
     std::fs::write(format!("{out}-ja.csv"), export::csv(&record, Lang::Ja, offset))?;
+    let made = history::history(&record).to;
+    let version = env!("CARGO_PKG_VERSION");
+    std::fs::write(format!("{out}-en.html"), export::report(&record, Lang::En, offset, made, version))?;
+    std::fs::write(format!("{out}-ja.html"), export::report(&record, Lang::Ja, offset, made, version))?;
     Ok(())
 }

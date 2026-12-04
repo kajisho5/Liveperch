@@ -338,15 +338,37 @@ async fn save_csv(
     app: AppHandle,
     shared: tauri::State<'_, Shared>,
 ) -> Result<Option<String>, Refused> {
-    use tauri_plugin_dialog::DialogExt;
     let path = latest_record(id, &shared)?;
     let text = export::csv(&read_record(&path)?, lang, offset_minutes);
-    let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("liveperch");
-    let mut dialog = app.dialog().file().set_file_name(format!("{name}.csv")).add_filter("CSV", &["csv"]);
+    save_as(&app, &path, "CSV", "csv", text)
+}
+
+/// "Save a report" (issue #16): as "Save as CSV", with the report (one HTML file that needs
+/// nothing else). It says when it was made, by this PC's clock, and this app's version.
+#[tauri::command]
+async fn save_report(
+    id: u64,
+    lang: Lang,
+    offset_minutes: i32,
+    app: AppHandle,
+    shared: tauri::State<'_, Shared>,
+) -> Result<Option<String>, Refused> {
+    let path = latest_record(id, &shared)?;
+    let made_at = record::WallTime::from_system(SystemTime::now());
+    let text = export::report(&read_record(&path)?, lang, offset_minutes, made_at, env!("CARGO_PKG_VERSION"));
+    save_as(&app, &path, "HTML", "html", text)
+}
+
+/// Opens the system's "Save" window, named after the record, and writes `text` to the place the
+/// person picks and nowhere else. `None`: the person closed the window without saving.
+fn save_as(app: &AppHandle, record: &std::path::Path, kind: &str, extension: &str, text: String) -> Result<Option<String>, Refused> {
+    use tauri_plugin_dialog::DialogExt;
+    let name = record.file_stem().and_then(|s| s.to_str()).unwrap_or("liveperch");
+    let mut dialog = app.dialog().file().set_file_name(format!("{name}.{extension}")).add_filter(kind, &[extension]);
     if let Some(window) = app.get_webview_window("main") {
         dialog = dialog.set_parent(&window);
     }
-    // Waits for the person: this command runs off the main thread.
+    // Waits for the person: the commands that call this run off the main thread.
     let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
     let chosen = chosen.into_path().map_err(|e| Refused::NotSaved { detail: e.to_string() })?;
     std::fs::write(&chosen, text).map_err(|e| Refused::NotSaved { detail: e.to_string() })?;
@@ -381,7 +403,8 @@ fn main() {
             settings,
             set_settings,
             record_view,
-            save_csv
+            save_csv,
+            save_report
         ])
         .setup(|app| {
             let (registry, problems) = start_watching(app.handle())?;

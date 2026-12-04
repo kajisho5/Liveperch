@@ -196,6 +196,8 @@ export interface Happening {
 
 export interface HistoryPoint {
   t: number;
+  /** Bits per second, as the unit returned it. Drawn by the report (crates/core), not here. */
+  bitrate: number;
   cache: number | null;
   line: Line;
   tone: Tone;
