@@ -10,7 +10,7 @@
 [ダウンロード](https://github.com/kajisho5/Liveperch/releases) · [説明書](manual.md) · [設計書](../design.ja.md) · [ロードマップ](../../ROADMAP.md) · [English](../../README.md)
 
 > **いまの状態：試作のバージョン（0.2.0）です。実機ではまだ試していません。**
-> いままでに動かした相手は、Blackmagic の文書のとおりに返事をする作り物のサーバーだけです。知らせの数字は仮の値です。インストーラーには署名をしていません。何を確かめて、何を確かめていないかは、[説明書](manual.md#確かめたこと確かめていないこと)にまとめています。
+> いままでに動かした相手は、Blackmagic の文書のとおりに返事をする作り物のサーバーだけです。知らせの数字は仮の値です。Windows のインストーラーには署名をしていません。Mac の `.dmg` は、0.2.0 の次のバージョンから署名と Apple の公証があります。何を確かめて、何を確かめていないかは、[説明書](manual.md#確かめたこと確かめていないこと)にまとめています。
 
 ![Liveperch の窓。本体からたまり場を通って配信先へ線が伸び、その下にビットレートとキャッシュのグラフがある](../screenshots/18/main-ja.png)
 
@@ -18,7 +18,7 @@
 
 ## ダウンロード
 
-[リリースのページ](https://github.com/kajisho5/Liveperch/releases)から受け取ります。Windows（64ビット）は `Liveperch_<バージョン>_x64-setup.exe`、Apple シリコンの Mac は `Liveperch_<バージョン>_aarch64.dmg` です。Intel の Mac 用はまだありません。署名していないインストーラーの開き方は、[説明書](manual.md#入れ方と開き方)にあります。
+[リリースのページ](https://github.com/kajisho5/Liveperch/releases)から受け取ります。Windows（64ビット）は `Liveperch_<バージョン>_x64-setup.exe`、Apple シリコンの Mac は `Liveperch-<バージョン>.dmg` です（0.2.0 だけは `Liveperch_0.2.0_aarch64.dmg`）。Intel の Mac 用はまだありません。署名のないものの開き方は、[説明書](manual.md#入れ方と開き方)にあります。
 
 ## 何をするソフトか
 

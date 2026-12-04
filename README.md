@@ -10,7 +10,7 @@
 [Download](https://github.com/kajisho5/Liveperch/releases) · [Manual](docs/manual.md) · [Design document (Japanese)](docs/design.ja.md) · [Roadmap (Japanese)](ROADMAP.md) · [日本語](docs/ja/README.md)
 
 > **Status: a trial version (0.2.0). It has not yet been tried with a real unit.**
-> So far it has only been run against a made-up server that answers the way Blackmagic's documents describe. The notice thresholds are provisional. The installers are not signed. What has been checked and what has not is in the [manual](docs/manual.md#checked-and-not-checked).
+> So far it has only been run against a made-up server that answers the way Blackmagic's documents describe. The notice thresholds are provisional. The Windows installer is not signed. The Mac `.dmg` is signed and notarized by Apple from the version after 0.2.0. What has been checked and what has not is in the [manual](docs/manual.md#checked-and-not-checked).
 
 ![The Liveperch window: a line runs from the unit through a cache gauge to the destination, above a graph of bitrate and cache](docs/screenshots/18/main-en.png)
 
@@ -18,7 +18,7 @@
 
 ## Download
 
-[Releases](https://github.com/kajisho5/Liveperch/releases): `Liveperch_<version>_x64-setup.exe` for Windows (64-bit), `Liveperch_<version>_aarch64.dmg` for Macs with Apple silicon. There is no build for Intel Macs yet. The [manual](docs/manual.md#installing-and-opening) says how to open the unsigned installers.
+[Releases](https://github.com/kajisho5/Liveperch/releases): `Liveperch_<version>_x64-setup.exe` for Windows (64-bit), `Liveperch-<version>.dmg` for Macs with Apple silicon (0.2.0 is `Liveperch_0.2.0_aarch64.dmg`). There is no build for Intel Macs yet. The [manual](docs/manual.md#installing-and-opening) says how to open what is not signed.
 
 ## What it does
 

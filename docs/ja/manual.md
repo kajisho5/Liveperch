@@ -20,10 +20,8 @@ Blackmagic の REST API の文書には、認証についての記載があり�
 
 [リリースのページ](https://github.com/kajisho5/Liveperch/releases)から受け取ります。Windows（64ビット）は `.exe`、Mac は `.dmg` です。Mac 用は Apple シリコンの Mac で動くものだけです。Intel の Mac 用はまだありません。
 
-いまのバージョンには署名をしていません。そのため、最初に開くときに OS が止めます。
-
-- Windows：「Windows によって PC が保護されました」と出たら、「詳細情報」を押してから「実行」を押します
-- Mac：開けないときは、「システム設定」→「プライバシーとセキュリティ」の下にある「このまま開く」を押します
+- Windows：インストーラーには署名をしていません。そのため、最初に開くときに Windows が止めます。「Windows によって PC が保護されました」と出たら、「詳細情報」を押してから「実行」を押します
+- Mac：0.2.0 の次のバージョンから、`.dmg` に Developer ID の署名をし、Apple の公証を受けています。自動確認では、Mac の検査（Gatekeeper）が「公証済みの Developer ID」と判定しました。そのため、「このまま開く」の操作なしで開けるはずです。実際の Mac ではまだ試していません。0.2.0 の `.dmg` には署名がありません。開けないときは、「システム設定」→「プライバシーとセキュリティ」の下にある「このまま開く」を押します
 
 Windows のインストーラーは、PC に WebView2（画面を出すための Microsoft の部品）が入っていないときだけ、Microsoft から受け取って入れます。Windows 11 には最初から入っています（[Microsoft の説明](https://learn.microsoft.com/microsoft-edge/webview2/concepts/evergreen-vs-fixed-version#windows-11-devices-and-windows-10-devices)）。この通信は入れるときのインストーラーのもので、Liveperch 自身はしません。
 
@@ -145,6 +143,7 @@ Liveperch は起動するとき、最後に書いてから30日を過ぎた記�
 - 実際の Windows と Mac で、音、トレイの印、保存の窓が動くか
 - Excel で CSV を開いたときの見え方。Chromium 以外のブラウザーで報告を開いたときの見え方
 - Windows で、インストーラーが WebView2 を入れる動き
+- 署名と公証のある `.dmg` を、実際の Mac で開くこと（自動確認では、Apple の公証の検査を通っています）
 
 ## ライセンス
 

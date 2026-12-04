@@ -20,10 +20,8 @@ This is how the unit is made; Liveperch cannot prevent it. Liveperch itself send
 
 Download it from the [releases page](https://github.com/kajisho5/Liveperch/releases): the `.exe` for Windows (64-bit), the `.dmg` for a Mac with Apple silicon. There is no build for Intel Macs yet.
 
-This version is not signed, so the system stops it the first time:
-
-- Windows: when "Windows protected your PC" appears, press "More info", then "Run anyway"
-- Mac: if it does not open, press "Open Anyway" under System Settings → Privacy & Security
+- Windows: the installer is not signed, so Windows stops it the first time. When "Windows protected your PC" appears, press "More info", then "Run anyway"
+- Mac: from the version after 0.2.0, the `.dmg` is signed with a Developer ID and notarized by Apple. In the automatic checks, the Mac's own check (Gatekeeper) judged it "Notarized Developer ID", so it should open without "Open Anyway". It has not been tried on a real Mac yet. The 0.2.0 `.dmg` is not signed: if it does not open, press "Open Anyway" under System Settings → Privacy & Security
 
 The Windows installer downloads WebView2 (Microsoft's part that draws the window) from Microsoft only if the PC does not have it. Windows 11 comes with it ([Microsoft's page](https://learn.microsoft.com/microsoft-edge/webview2/concepts/evergreen-vs-fixed-version#windows-11-devices-and-windows-10-devices)). That download is the installer's, while installing; Liveperch itself does not do it.
 
@@ -145,6 +143,7 @@ When it starts, Liveperch deletes the records last written more than 30 days bef
 - Sound, the tray mark and the Save window on real Windows and Mac PCs
 - The CSV in Excel; the report in browsers other than Chromium
 - The Windows installer putting WebView2 in
+- Opening the signed and notarized `.dmg` on a real Mac (Apple's notarization check passed in the automatic checks)
 
 ## Licences
 
