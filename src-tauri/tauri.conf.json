@@ -36,6 +36,10 @@
     ],
     "macOS": {
       "signingIdentity": "-"
+    },
+    "resources": {
+      "licenses/THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt",
+      "../LICENSE": "LICENSE.txt"
     }
   }
 }

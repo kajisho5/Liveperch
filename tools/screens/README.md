@@ -66,6 +66,14 @@
 
    報告を開いたときにブラウザーが何かを読みに行ったら、その URL を出して失敗で終わります。
 
+8. 「このアプリについて」の画面（#18）を撮ります。開いたとき、部品を選んだとき（キーボードでも動かします）、一覧のいちばん下までの3つです。
+
+   ```bash
+   node tools/screens/shoot-about.cjs /tmp/liveperch-shots http://localhost:4173/ 1
+   ```
+
+   一覧は `src-tauri/licenses/third-party.json` です。部品を変えたら、先に `python3 tools/licenses/collect.py` で作り直します。
+
 - 撮影には Playwright を使います。`package.json` には入れていないので、使える環境で動かしてください。
 - 窓とアプリの間のやり取り（Tauri）は、撮影のときだけ代わりの物に差し替えます。窓には、場面の JSON をそのまま渡します。
 - 作り物の本体は 127.0.0.1 で待ち受けます。アプリは LAN の外のアドレスを読まないので、アプリでは開けません。撮影の場面は、テストのときだけ入る切り替え（`test-on-this-pc`）で読んでいます。
