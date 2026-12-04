@@ -9,6 +9,7 @@
 //!   hands the replies over, and writes the record files the monitor asks for.
 //! - The WebSocket is added after M0, once its URL is known (issue #2).
 
+use liveperch_core::alert::Level;
 use liveperch_core::monitor::{Monitor, RecordAction, Snapshot};
 use liveperch_core::reading;
 use liveperch_core::record::{Line, WallTime, Writer};
@@ -19,6 +20,7 @@ use liveperch_core::unit::{ReadUrl, UnitUrls};
 use serde::Serialize;
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -123,22 +125,35 @@ pub async fn try_unit(http: &Http, urls: &UnitUrls) -> Trial {
     trial.with_stream(got(http.get(&urls.livestream).await))
 }
 
-/// The unit's name as the person wrote it. The units screen can change it while the unit is
-/// read; a record started after that carries the new name.
+/// What the window can change while a unit is read: its name (the units screen) and "I have
+/// seen this" (issue #14). The reading picks both up at its next second.
 #[derive(Debug, Clone, Default)]
-pub struct UnitName(Arc<Mutex<String>>);
+pub struct UnitControl {
+    name: Arc<Mutex<String>>,
+    acknowledge: Arc<AtomicBool>,
+}
 
-impl UnitName {
-    pub fn new(name: &str) -> UnitName {
-        UnitName(Arc::new(Mutex::new(name.to_owned())))
+impl UnitControl {
+    pub fn new(name: &str) -> UnitControl {
+        UnitControl { name: Arc::new(Mutex::new(name.to_owned())), acknowledge: Arc::default() }
     }
 
-    pub fn set(&self, name: &str) {
-        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = name.to_owned();
+    /// The person renamed the unit. A record started after this carries the new name.
+    pub fn set_name(&self, name: &str) {
+        *self.name.lock().unwrap_or_else(|e| e.into_inner()) = name.to_owned();
     }
 
-    fn get(&self) -> String {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    /// The person pressed "I have seen this".
+    pub fn acknowledge(&self) {
+        self.acknowledge.store(true, Ordering::SeqCst);
+    }
+
+    fn name(&self) -> String {
+        self.name.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn take_acknowledge(&self) -> bool {
+        self.acknowledge.swap(false, Ordering::SeqCst)
     }
 }
 
@@ -151,13 +166,16 @@ pub struct Update {
     /// Why the record could not be written, if it could not. Recording stops until the next
     /// stream; the window must say so.
     pub record_problem: Option<String>,
+    /// The sound the core wants for this second, if any. Played only if the person turned the
+    /// sound on.
+    pub chime: Option<Level>,
 }
 
 /// Reads one unit every second, for as long as the future runs. Drop it to stop.
 ///
 /// `/system/product` is read once at the start and once each time the unit is read again after
 /// a time not read. Record files go in `records`.
-pub async fn watch(http: Http, urls: UnitUrls, name: UnitName, mut monitor: Monitor, records: PathBuf, mut on_update: impl FnMut(Update)) {
+pub async fn watch(http: Http, urls: UnitUrls, control: UnitControl, mut monitor: Monitor, records: PathBuf, mut on_update: impl FnMut(Update)) {
     let mut ticks = tokio::time::interval(READ_EVERY);
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut writer: Option<Writer> = None;
@@ -167,7 +185,7 @@ pub async fn watch(http: Http, urls: UnitUrls, name: UnitName, mut monitor: Moni
 
     loop {
         ticks.tick().await;
-        monitor.rename(&name.get());
+        monitor.rename(&control.name());
         if product_wanted {
             // Asked once per connection, whatever the answer: the document says a unit may answer
             // 501 here. Without an answer the product stays unknown, and the window says so.
@@ -198,6 +216,9 @@ pub async fn watch(http: Http, urls: UnitUrls, name: UnitName, mut monitor: Moni
                 }
             },
         };
+        if control.take_acknowledge() {
+            actions.extend(monitor.acknowledge_all(wall));
+        }
         let was_read = monitor.is_read();
         actions.extend(monitor.tick(at, wall));
         if !was_read && monitor.is_read() && ever_read {
@@ -218,7 +239,7 @@ pub async fn watch(http: Http, urls: UnitUrls, name: UnitName, mut monitor: Moni
                 }
             }
         }
-        on_update(Update { snapshot: monitor.snapshot(at, wall), reading_problem, record_problem: record_problem.clone() });
+        on_update(Update { snapshot: monitor.snapshot(at, wall), reading_problem, record_problem: record_problem.clone(), chime: monitor.chime() });
     }
 }
 

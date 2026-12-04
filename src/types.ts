@@ -85,6 +85,8 @@ export interface Snapshot {
   since_last_reading_ms: number | null;
   numbers: Numbers | null;
   level: Level | null;
+  /** A notice is on that nobody has acknowledged: "I have seen this" is shown. */
+  unacknowledged: boolean;
   cache_not_returned: boolean;
   graph: Graph;
 }
@@ -96,6 +98,13 @@ export interface UnitUpdate {
   snapshot: Snapshot;
   reading_problem: string | null;
   record_problem: string | null;
+  chime: Level | null;
+}
+
+/** The notices outside the window (crates/core/src/settings.rs). Both start off. */
+export interface Settings {
+  sound: boolean;
+  tray: boolean;
 }
 
 /** One registered unit (src-tauri/src/main.rs). */
@@ -124,7 +133,8 @@ export type Refused =
   | { kind: "register"; refusal: RegisterRefusal }
   | { kind: "file_not_read" }
   | { kind: "not_saved"; detail: string }
-  | { kind: "gone" };
+  | { kind: "gone" }
+  | { kind: "tray_not_shown"; detail: string };
 
 /** "Test" (crates/core/src/trial.rs). */
 export type Reach = { kind: "reached" } | { kind: "no_connection"; detail: string } | { kind: "no_reply" };

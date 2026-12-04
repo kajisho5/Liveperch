@@ -263,3 +263,35 @@ pub fn low_and_high(run: &[GraphPoint]) -> Option<(u64, WallTime, u64)> {
     let high = run.iter().filter(|p| p.t >= low_at).filter_map(|p| p.cache).max().unwrap_or(low);
     Some((low, low_at, high))
 }
+
+/// The shape put on the tray mark (issue #14): the white mark alone, or with the shape of the
+/// worst of the registered units' marks on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrayShape {
+    /// Every unit's mark is "normal".
+    Plain,
+    /// Some unit's mark is "not yet": not read, not streaming, or a word Liveperch does not
+    /// know. Also when no unit is registered.
+    NotYet,
+    /// "Look at this" or "reconnecting" somewhere: both are amber in the window.
+    LookAtThis,
+    /// "Stopped" somewhere.
+    Stopped,
+}
+
+impl TrayShape {
+    /// The worst of the units' marks. With no units, nothing is read: "not yet".
+    pub fn of(marks: impl IntoIterator<Item = Mark>) -> TrayShape {
+        marks
+            .into_iter()
+            .map(|mark| match mark {
+                Mark::Normal => TrayShape::Plain,
+                Mark::NotYet => TrayShape::NotYet,
+                Mark::LookAtThis | Mark::Reconnecting => TrayShape::LookAtThis,
+                Mark::Stopped => TrayShape::Stopped,
+            })
+            .max()
+            .unwrap_or(TrayShape::NotYet)
+    }
+}

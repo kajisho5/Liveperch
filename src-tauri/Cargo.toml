@@ -13,4 +13,8 @@ tauri-build.workspace = true
 liveperch-client = { path = "../crates/client" }
 liveperch-core = { path = "../crates/core" }
 serde.workspace = true
-tauri.workspace = true
+# The tray mark (issue #14): off until the person turns it on.
+tauri = { workspace = true, features = ["tray-icon", "image-png"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg.workspace = true

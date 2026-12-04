@@ -24,7 +24,7 @@ function bridge(units, update) {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
       transformCallback(cb) { const id = next++; window.__callbacks[id] = cb; return id; },
       async invoke(cmd, args) {
-        if (cmd === 'plugin:event|listen') { window.__listeners.push(args.handler); return next++; }
+        if (cmd === 'plugin:event|listen') { window.__listeners.push(args); return next++; }
         if (cmd === 'plugin:event|unlisten') return null;
         if (cmd === 'units') return ${JSON.stringify(units)};
         if (cmd === 'start_problems') return [];
@@ -32,7 +32,7 @@ function bridge(units, update) {
       },
     };
     window.__emit = (payload) => {
-      for (const id of window.__listeners) window.__callbacks[id]?.({ event: 'unit-update', id: 1, payload });
+      for (const { event, handler } of window.__listeners) if (event === 'unit-update') window.__callbacks[handler]?.({ event, id: 1, payload });
     };
     window.__update = ${JSON.stringify(update)};
   `;
@@ -65,7 +65,7 @@ function bridge(units, update) {
       page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
       await page.addInitScript(bridge(units, update));
       await page.goto(base);
-      await page.waitForFunction(() => window.__listeners.length > 0);
+      await page.waitForFunction(() => window.__listeners.some((l) => l.event === 'unit-update'));
       await page.evaluate(() => window.__emit(window.__update));
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(200);
