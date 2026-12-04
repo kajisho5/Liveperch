@@ -9,3 +9,7 @@ repository.workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+
+[features]
+# Only for the tests of liveperch-client against the fake unit. Never on in the app.
+test-on-this-pc = []

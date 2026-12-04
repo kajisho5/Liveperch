@@ -15,6 +15,7 @@
 
 use crate::reading::{Livestream, UnitStatus};
 use crate::state::STALE_AFTER;
+use serde::Serialize;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
@@ -57,7 +58,8 @@ impl Default for Thresholds {
 }
 
 /// How urgent a notice is. There are two only (docs/design.ja.md chapter 15).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Level {
     /// 見てほしい
     LookAtThis,
@@ -66,7 +68,8 @@ pub enum Level {
 }
 
 /// The conditions of chapter 7.2 (and "not read while streaming" of 7.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Kind {
     /// The cache rose by [`Thresholds::rise_points`] from its lowest in the window.
     CacheRose,
@@ -250,7 +253,7 @@ pub struct Events {
 }
 
 /// An event that is on, for the mark and the line.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct OnEvent {
     pub kind: Kind,
     pub acknowledged: bool,

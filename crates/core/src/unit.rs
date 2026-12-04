@@ -161,6 +161,31 @@ impl UnitAddress {
     }
 }
 
+/// The URLs Liveperch reads one unit at, every second (docs/design.ja.md chapter 6.2). The
+/// WebSocket and `/event/list` are added after M0 (issue #2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnitUrls {
+    pub livestream: ReadUrl,
+    pub product: ReadUrl,
+}
+
+impl UnitAddress {
+    pub fn urls(&self) -> UnitUrls {
+        UnitUrls { livestream: self.read_url(Place::Livestream), product: self.read_url(Place::SystemProduct) }
+    }
+}
+
+/// For tests against the fake unit only: the three places on this PC (`127.0.0.1`) at `port`.
+///
+/// It exists only with the feature `test-on-this-pc`, which only the tests of `liveperch-client`
+/// turn on. The app is built without it, so the app can never read this PC; the build in GitHub
+/// Actions checks that (issue #11).
+#[cfg(feature = "test-on-this-pc")]
+pub fn urls_on_this_pc_for_tests(port: u16) -> UnitUrls {
+    let url = |place: Place| ReadUrl(format!("http://127.0.0.1:{port}{API_ROOT}{}", place.path()));
+    UnitUrls { livestream: url(Place::Livestream), product: url(Place::SystemProduct) }
+}
+
 impl fmt::Display for UnitAddress {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.fmt(f)
