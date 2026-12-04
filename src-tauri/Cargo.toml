@@ -12,3 +12,12 @@ tauri-build.workspace = true
 [dependencies]
 liveperch-core = { path = "../crates/core" }
 tauri.workspace = true
+
+# Microsoft's own bindings to the Windows API, the same version Tauri already uses. Used only to
+# give the window its taskbar icon (src/main.rs).
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_WindowsAndMessaging",
+] }

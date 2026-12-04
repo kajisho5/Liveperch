@@ -109,11 +109,11 @@ jobs:
         shell: pwsh
         run: |
           # Start-Process opens it the way Explorer does (ShellExecute), as a person would.
-          # Started straight from bash, the taskbar showed Windows' plain icon whatever the icon was.
+          # Started straight from bash, the taskbar showed Windows' plain icon in every case tried.
           $p = Start-Process (Resolve-Path "target/release/liveperch.exe").Path -PassThru
           $p.Id | Out-File -Encoding ascii app.pid
           Start-Sleep 20
-      - name: No command prompt, and one Liveperch window (Windows)
+      - name: No command prompt, one Liveperch window, and a large icon (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -131,6 +131,17 @@ jobs:
           $app = @(Get-Process liveperch)
           if ($app.Count -ne 1) { throw "expected one liveperch process, found $($app.Count)" }
           if ($app[0].MainWindowTitle -ne "Liveperch") { throw "the Liveperch window was not found" }
+
+          # 3. The window has a large icon (src-tauri/src/main.rs, mod taskbar). Whether the taskbar
+          #    really shows the logo is checked on the picture in the next step.
+          Add-Type -Namespace Win32 -Name User -MemberDefinition @'
+          [DllImport("user32.dll")]
+          public static extern IntPtr SendMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+          '@
+          $WM_GETICON = 0x7F; $ICON_BIG = 1
+          $big = [Win32.User]::SendMessageW($app[0].MainWindowHandle, $WM_GETICON, [IntPtr]$ICON_BIG, [IntPtr]::Zero)
+          "Large icon handle: $big"
+          if ($big -eq [IntPtr]::Zero) { throw "the window has no large icon" }
       - name: Take a picture of the screen, and check the taskbar shows the logo (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
