@@ -98,17 +98,22 @@ jobs:
         run: cargo clippy -p liveperch -- -D warnings
       - name: Build
         run: npx tauri build
-      - name: Start the app
-        shell: bash
+      - name: Start the app (macOS)
+        if: runner.os == 'macOS'
         run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            ./target/release/liveperch.exe &
-          else
-            ./target/release/liveperch &
-          fi
+          ./target/release/liveperch &
           echo "$!" > app.pid
           sleep 20
-      - name: No command prompt, one Liveperch window, and a large icon (Windows)
+      - name: Start the app (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Start-Process opens it the way Explorer does (ShellExecute), as a person would.
+          # Started straight from bash, the taskbar showed Windows' plain icon whatever the icon was.
+          $p = Start-Process (Resolve-Path "target/release/liveperch.exe").Path -PassThru
+          $p.Id | Out-File -Encoding ascii app.pid
+          Start-Sleep 20
+      - name: No command prompt, and one Liveperch window (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -126,17 +131,6 @@ jobs:
           $app = @(Get-Process liveperch)
           if ($app.Count -ne 1) { throw "expected one liveperch process, found $($app.Count)" }
           if ($app[0].MainWindowTitle -ne "Liveperch") { throw "the Liveperch window was not found" }
-
-          # 3. The window has a large icon (src-tauri/src/main.rs, mod taskbar). Whether the taskbar
-          #    really shows the logo is checked on the picture in the next step.
-          Add-Type -Namespace Win32 -Name User -MemberDefinition @'
-          [DllImport("user32.dll")]
-          public static extern IntPtr SendMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
-          '@
-          $WM_GETICON = 0x7F; $ICON_BIG = 1
-          $big = [Win32.User]::SendMessageW($app[0].MainWindowHandle, $WM_GETICON, [IntPtr]$ICON_BIG, [IntPtr]::Zero)
-          "Large icon handle: $big"
-          if ($big -eq [IntPtr]::Zero) { throw "the window has no large icon" }
       - name: Take a picture of the screen, and check the taskbar shows the logo (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -165,15 +159,22 @@ jobs:
       - name: The app is still running
         shell: bash
         run: |
-          pid=$(cat app.pid)
-          kill -0 "$pid" || { echo "the app exited on its own"; exit 1; }
-          kill "$pid"
+          pid=$(tr -d '\r\n' < app.pid)
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            tasklist //FI "PID eq $pid" | grep -q liveperch || { echo "the app exited on its own"; exit 1; }
+            taskkill //PID "$pid" //F
+          else
+            kill -0 "$pid" || { echo "the app exited on its own"; exit 1; }
+            kill "$pid"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.path }}
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
+        # Kept when a check above fails too, so the picture shows what went wrong.
+        if: always()
         with:
           name: screen-${{ matrix.artifact }}
           path: window-*.png
