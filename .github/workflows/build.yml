@@ -206,9 +206,41 @@ jobs:
           path: window-*.png
           if-no-files-found: error
 
+  version:
+    name: Read the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        run: echo "version=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')" >> "$GITHUB_OUTPUT"
+
+  mac-signed:
+    # The Mac app with a Developer ID signature and Apple's notarization, so it opens without
+    # "Open Anyway". kajisho5/runway does the signing with the certificate and keys it hands out
+    # to this repository (its repos.txt and sync-secrets; docs/playbook.md, chapter 8).
+    # The release uses this .dmg, not the unsigned one from the app job.
+    name: Sign and notarize the macOS app
+    needs: version
+    uses: kajisho5/runway/.github/workflows/mac-notarize.yml@main
+    with:
+      name: Liveperch
+      version: ${{ needs.version.outputs.version }}
+      build: |
+        set -euo pipefail
+        node --version
+        cargo --version
+        npm ci
+        npx tauri build --bundles app
+      products: target/release/bundle/macos/Liveperch.app
+      package: dmg
+      app_link: true
+    secrets: inherit
+
   release:
     name: Release when the version is new
-    needs: [core, app]
+    needs: [core, app, mac-signed]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -231,9 +263,15 @@ jobs:
       - uses: actions/download-artifact@v8
         if: steps.version.outputs.new == 'true'
         with:
-          pattern: liveperch-*
+          # Windows: the installer from the app job. macOS: the signed and notarized .dmg.
+          pattern: "{liveperch-windows,Liveperch-notarized}"
           path: artifacts
           merge-multiple: true
+      - name: Both installers are there
+        if: steps.version.outputs.new == 'true'
+        run: |
+          ls -la artifacts
+          ls artifacts/*.exe artifacts/*.dmg
       - name: Publish
         if: steps.version.outputs.new == 'true'
         env:
