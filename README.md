@@ -9,8 +9,8 @@
 
 [Design document (Japanese)](docs/design.ja.md) · [Roadmap (Japanese)](ROADMAP.md) · [Screen mock-ups](docs/design/screens/) · [日本語](docs/ja/README.md)
 
-> **Status: design draft, waiting for approval (the logo is decided). Nothing is built and there is nothing to download.**
-> The design document, the logo and the screen mock-ups were made on 2026-12-04. No application code exists in this repository yet.
+> **Status: design approved, not built yet. There is nothing to download.**
+> The design document, the look and the logo were approved on 2026-12-04. No application code exists in this repository yet.
 
 ![Design mock-up of the Liveperch window: a line runs from the unit through a cache gauge to the destination, above a chart of bitrate and cache](docs/design/screens/P2-Filling.png)
 
