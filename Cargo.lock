@@ -1803,6 +1803,7 @@ dependencies = [
 name = "liveperch-core"
 version = "0.2.0"
 dependencies = [
+ "semver",
  "serde",
  "serde_json",
 ]

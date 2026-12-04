@@ -1,0 +1,213 @@
+//! The decisions about updates, as rules that can be tested (issue #19, docs/design.ja.md 14.10,
+//! the same rules as kajisho5/Livecanary's `update.rs`, its chapter 22): when Liveperch may ask
+//! GitHub whether a newer version is out, and what it then tells the person.
+//!
+//! Liveperch only tells the person that a version is out and shows its release page. It never
+//! downloads or installs anything. Nothing here connects or writes a file, and the app does not
+//! call it yet (14.7 step 3).
+
+use crate::reading::UnitStatus;
+use crate::record::WallTime;
+use semver::Version;
+use serde::{Deserialize, Serialize};
+
+/// The least time between two looks on Liveperch's own, in milliseconds (24 hours).
+pub const LOOK_EVERY_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// Whether the person has allowed looking for new versions. Until they are asked and say yes,
+/// Liveperch never asks GitHub.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Consent {
+    #[default]
+    NotAsked,
+    Allowed,
+    Off,
+}
+
+/// Whether any registered unit may be streaming (14.3).
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum OnAir {
+    /// A unit is read and reports a word other than Idle (Connecting, Streaming, Flushing,
+    /// Interrupted, or a word the official document does not list).
+    Yes,
+    /// No unit is registered, or every unit is read and reports Idle.
+    No,
+    /// A unit is not read now. Never taken as "not streaming".
+    NotKnown,
+}
+
+/// Whether the registered units may be streaming, from what was read now: one entry per
+/// registered unit, `None` for a unit not read now.
+pub fn on_air(units: &[Option<&UnitStatus>]) -> OnAir {
+    if units.iter().flatten().any(|s| **s != UnitStatus::Idle) {
+        OnAir::Yes
+    } else if units.iter().any(Option::is_none) {
+        OnAir::NotKnown
+    } else {
+        OnAir::No
+    }
+}
+
+/// Why Liveperch does not ask now.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Why {
+    NotAllowed,
+    OnAir,
+    OnAirNotKnown,
+    /// The settings in use came from the copy (`settings.json.good`), so the person's last
+    /// choice is not known for sure.
+    SettingsFromCopy,
+    TooSoon,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    Go,
+    Wait(Why),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct LookInputs {
+    pub consent: Consent,
+    pub on_air: OnAir,
+    pub settings_from_copy: bool,
+    /// When Liveperch last asked, whatever the answer was.
+    pub last_looked: Option<WallTime>,
+    pub now: WallTime,
+}
+
+fn may_connect(inputs: &LookInputs) -> Look {
+    if inputs.consent != Consent::Allowed {
+        return Look::Wait(Why::NotAllowed);
+    }
+    if inputs.settings_from_copy {
+        return Look::Wait(Why::SettingsFromCopy);
+    }
+    match inputs.on_air {
+        OnAir::Yes => Look::Wait(Why::OnAir),
+        OnAir::NotKnown => Look::Wait(Why::OnAirNotKnown),
+        OnAir::No => Look::Go,
+    }
+}
+
+/// Whether Liveperch may ask on its own, now.
+pub fn may_look(inputs: &LookInputs) -> Look {
+    // A clock set back counts as "too soon" until a day after the last look.
+    let too_soon = inputs.last_looked.is_some_and(|t| inputs.now.0 < t.0.saturating_add(LOOK_EVERY_MS));
+    match may_connect(inputs) {
+        Look::Go if too_soon => Look::Wait(Why::TooSoon),
+        other => other,
+    }
+}
+
+/// Whether Liveperch may ask because the person pressed "Look now": the same as on its own,
+/// except that the time since the last look does not matter.
+pub fn may_look_now(inputs: &LookInputs) -> Look {
+    may_connect(inputs)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Offer {
+    /// Nothing to tell.
+    None,
+    /// A newer version with the same major version.
+    Newer(Version),
+    /// A newer major version: the person is asked to read the release notes before installing.
+    MajorNewer(Version),
+}
+
+/// What to tell when the newest published version is `latest`. A test version (pre-release) is
+/// never offered.
+pub fn offer(current: &Version, latest: &Version) -> Offer {
+    if latest <= current || !latest.pre.is_empty() {
+        Offer::None
+    } else if latest.major > current.major {
+        Offer::MajorNewer(latest.clone())
+    } else {
+        Offer::Newer(latest.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW: WallTime = WallTime(1_796_344_860_000);
+    const HOUR: u64 = 60 * 60 * 1000;
+
+    fn inputs() -> LookInputs {
+        LookInputs { consent: Consent::Allowed, on_air: OnAir::No, settings_from_copy: false, last_looked: None, now: NOW }
+    }
+
+    fn v(text: &str) -> Version {
+        Version::parse(text).unwrap()
+    }
+
+    #[test]
+    fn nothing_is_asked_until_the_person_has_allowed_it() {
+        assert_eq!(Consent::default(), Consent::NotAsked);
+        for consent in [Consent::NotAsked, Consent::Off] {
+            let i = LookInputs { consent, ..inputs() };
+            assert_eq!(may_look(&i), Look::Wait(Why::NotAllowed));
+            assert_eq!(may_look_now(&i), Look::Wait(Why::NotAllowed));
+        }
+        assert_eq!(may_look(&inputs()), Look::Go);
+    }
+
+    #[test]
+    fn never_while_a_unit_may_stream_and_never_when_that_is_not_known() {
+        for on_air in [OnAir::Yes, OnAir::NotKnown] {
+            let i = LookInputs { on_air, ..inputs() };
+            let why = if on_air == OnAir::Yes { Why::OnAir } else { Why::OnAirNotKnown };
+            assert_eq!(may_look(&i), Look::Wait(why));
+            assert_eq!(may_look_now(&i), Look::Wait(why), "the button waits too");
+        }
+    }
+
+    #[test]
+    fn not_while_the_settings_come_from_the_copy() {
+        assert_eq!(may_look(&LookInputs { settings_from_copy: true, ..inputs() }), Look::Wait(Why::SettingsFromCopy));
+    }
+
+    #[test]
+    fn once_a_day_on_its_own_but_the_button_does_not_wait() {
+        let recent = LookInputs { last_looked: Some(WallTime(NOW.0 - 23 * HOUR)), ..inputs() };
+        assert_eq!(may_look(&recent), Look::Wait(Why::TooSoon));
+        assert_eq!(may_look_now(&recent), Look::Go);
+        assert_eq!(may_look(&LookInputs { last_looked: Some(WallTime(NOW.0 - 24 * HOUR)), ..inputs() }), Look::Go);
+        let clock_set_back = LookInputs { last_looked: Some(WallTime(NOW.0 + HOUR)), ..inputs() };
+        assert_eq!(may_look(&clock_set_back), Look::Wait(Why::TooSoon));
+    }
+
+    #[test]
+    fn the_units_say_whether_a_stream_may_be_on() {
+        let idle = UnitStatus::Idle;
+        let streaming = UnitStatus::Streaming;
+        let unknown_word = UnitStatus::from_word("Starting");
+        assert_eq!(on_air(&[]), OnAir::No, "no unit registered");
+        assert_eq!(on_air(&[Some(&idle), Some(&idle)]), OnAir::No);
+        assert_eq!(on_air(&[Some(&idle), None]), OnAir::NotKnown, "a unit not read is not taken as Idle");
+        assert_eq!(on_air(&[None, Some(&streaming)]), OnAir::Yes);
+        assert_eq!(on_air(&[Some(&unknown_word)]), OnAir::Yes, "a word not in the document is not Idle");
+        for word in ["Connecting", "Flushing", "Interrupted"] {
+            assert_eq!(on_air(&[Some(&UnitStatus::from_word(word))]), OnAir::Yes, "{word}");
+        }
+    }
+
+    #[test]
+    fn only_a_newer_version_is_offered() {
+        assert_eq!(offer(&v("0.3.0"), &v("0.3.0")), Offer::None);
+        assert_eq!(offer(&v("0.3.0"), &v("0.2.0")), Offer::None);
+        assert_eq!(offer(&v("0.3.0"), &v("0.4.0")), Offer::Newer(v("0.4.0")));
+        assert_eq!(offer(&v("0.3.0"), &v("0.4.0-beta.1")), Offer::None, "never a test version");
+    }
+
+    #[test]
+    fn a_major_version_is_told_apart() {
+        assert_eq!(offer(&v("0.9.3"), &v("1.0.0")), Offer::MajorNewer(v("1.0.0")));
+        assert_eq!(offer(&v("1.2.0"), &v("1.3.0")), Offer::Newer(v("1.3.0")));
+    }
+}

@@ -19,6 +19,8 @@ tauri = "2.13.0"
 tauri-build = "2.8.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+# Versions as in Cargo.toml, for comparing Liveperch's own version with the newest release (#19).
+semver = "1.0.28"
 tokio = { version = "1.54.1", default-features = false }
 # Reads over plain http:// only, inside the LAN. The default features are turned off: no TLS
 # (the official examples are all http://), no HTTP/2, and no reading of the operating system's
