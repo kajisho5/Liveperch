@@ -121,10 +121,11 @@ fn settings_start_off_and_round_trip() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("settings.json");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(settings::load(&path).unwrap(), Settings::default(), "no file: everything off");
+    let _ = std::fs::remove_file(liveperch_core::store::copy_path(&path));
+    assert_eq!(settings::load(&path).value, None, "no file: everything off");
     let on = Settings { sound: true, tray: false };
     settings::save(&path, &on).unwrap();
-    assert_eq!(settings::load(&path).unwrap(), on);
+    assert_eq!(settings::load(&path).value, Some(on));
     assert!(settings::from_json(r#"{"format":2,"sound":true,"tray":true}"#).is_err());
     assert!(settings::from_json(r#"{"format":1,"sound":true,"tray":true,"popup":true}"#).is_err());
     std::fs::remove_dir_all(&dir).unwrap();

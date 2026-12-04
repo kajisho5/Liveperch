@@ -4,6 +4,7 @@
 use liveperch_core::unit::{
     self, AddressRefusal, LoadError, Place, RegisterRefusal, Unit, UnitAddress, Units, MAX_UNITS,
 };
+use liveperch_core::store::{self, FileState, Loaded};
 use std::path::PathBuf;
 
 fn unit(name: &str, address: &str) -> Unit {
@@ -175,20 +176,24 @@ fn the_file_reads_back_what_was_saved() {
     units.add(unit("Main", "192.168.1.21")).unwrap();
     units.add(unit("Backup", "fd00::22")).unwrap();
     unit::save(&path, &units).unwrap();
-    assert_eq!(unit::load(&path).unwrap(), units);
-    // Saving again replaces the file, and no file is left beside it.
+    assert_eq!(unit::load(&path), Loaded { value: Some(units.clone()), state: FileState::Ok });
+    // Saving again replaces the file and keeps the one it replaced as the copy. No other file
+    // is left beside it.
+    let before = units.clone();
     units.remove(1);
     unit::save(&path, &units).unwrap();
-    assert_eq!(unit::load(&path).unwrap(), units);
-    let names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
-    assert_eq!(names, ["units.json"]);
+    assert_eq!(unit::load(&path).value, Some(units));
+    assert_eq!(unit::load(&store::copy_path(&path)).value, Some(before));
+    let mut names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+    names.sort();
+    assert_eq!(names, ["units.json", "units.json.good"]);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn no_file_means_no_units() {
     let dir = temp_dir("missing");
-    assert_eq!(unit::load(&dir.join("units.json")).unwrap(), Units::default());
+    assert_eq!(unit::load(&dir.join("units.json")), Loaded { value: None, state: FileState::Missing });
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -248,12 +253,39 @@ fn a_file_in_an_unknown_shape_is_not_read_and_says_why() {
 }
 
 #[test]
-fn a_file_that_cannot_be_read_is_left_as_it_is() {
+fn a_file_from_a_newer_version_is_set_aside_and_never_written_over() {
     let dir = temp_dir("unknown");
     let path = dir.join("units.json");
     let text = r#"{"format": 9, "units": []}"#;
     std::fs::write(&path, text).unwrap();
-    assert!(matches!(unit::load(&path), Err(LoadError::UnknownFormat(9))));
+    let mut units = Units::default();
+    units.add(unit("Main", "192.168.1.21")).unwrap();
+    assert!(unit::save(&path, &units).is_err(), "a newer file is not replaced");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+
+    let loaded = unit::load(&path);
+    assert_eq!(loaded.value, None);
+    assert!(matches!(loaded.state, FileState::Newer { format: 9, used_copy: false, .. }), "{:?}", loaded.state);
+    assert_eq!(std::fs::read_to_string(store::newer_path(&path, 9)).unwrap(), text, "kept, not deleted");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_damaged_file_is_kept_and_the_last_good_one_is_used() {
+    let dir = temp_dir("damaged");
+    let path = dir.join("units.json");
+    let mut units = Units::default();
+    units.add(unit("Main", "192.168.1.21")).unwrap();
+    unit::save(&path, &units).unwrap();
+    unit::save(&path, &units).unwrap();
+    // An address outside the LAN is refused when read, the same as broken text.
+    let refused = r#"{"format": 1, "units": [{"name": "Main", "address": "192.0.2.21", "destination_note": ""}]}"#;
+    std::fs::write(&path, refused).unwrap();
+
+    let loaded = unit::load(&path);
+    assert_eq!(loaded.value, Some(units));
+    assert!(matches!(loaded.state, FileState::UsedCopy { .. }), "{:?}", loaded.state);
+    assert_eq!(std::fs::read_to_string(store::damaged_path(&path)).unwrap(), refused);
+    assert!(loaded.state.problem("units.json").unwrap().contains("units.json.damaged"));
     std::fs::remove_dir_all(&dir).unwrap();
 }

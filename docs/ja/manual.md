@@ -114,6 +114,10 @@ Windows のインストーラーは、PC に WebView2（画面を出すための
 | 記録（配信ごとに1つ） | `records` フォルダ |
 | 登録した本体 | `units.json` |
 | 音とトレイの印の設定 | `settings.json` |
+| 上の2つの、最後に正常だった控え | `units.json.good`、`settings.json.good` |
+| 読めなかったファイル | `units.json.damaged` など。新しいバージョンの Liveperch が書いたファイルは `units.json.format-2` などの名前で残します |
+
+読めなかったファイルを、Liveperch は消しません。上の名前で残し、最後に正常だった控えを使い、そのことを画面に出します。
 
 Liveperch は起動するとき、最後に書いてから30日を過ぎた記録を消します。すぐに消したいときは、Liveperch を閉じてから `records` の中のファイルを消してください。フォルダごと消すと、登録した本体と設定も消えます。
 
