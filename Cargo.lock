@@ -1776,7 +1776,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "liveperch"
-version = "0.0.0"
+version = "0.2.0"
 dependencies = [
  "liveperch-client",
  "liveperch-core",
@@ -1789,7 +1789,7 @@ dependencies = [
 
 [[package]]
 name = "liveperch-client"
-version = "0.0.0"
+version = "0.2.0"
 dependencies = [
  "liveperch-core",
  "liveperch-fake-unit",
@@ -1801,7 +1801,7 @@ dependencies = [
 
 [[package]]
 name = "liveperch-core"
-version = "0.0.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1809,7 +1809,7 @@ dependencies = [
 
 [[package]]
 name = "liveperch-fake-unit"
-version = "0.0.0"
+version = "0.2.0"
 dependencies = [
  "liveperch-core",
  "serde_json",
