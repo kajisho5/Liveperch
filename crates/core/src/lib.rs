@@ -9,5 +9,6 @@
 
 pub mod alert;
 pub mod reading;
+pub mod record;
 pub mod state;
 pub mod unit;
