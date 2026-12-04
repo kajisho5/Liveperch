@@ -5,4 +5,6 @@
 //! (`record`) and what is written out (`export`). See docs/design.ja.md, chapter 12.
 //!
 //! The core never touches the network or the operating system, so all of it can be tested
-//! anywhere. Nothing is here yet: the parts arrive one issue at a time (ROADMAP.md, M1).
+//! anywhere. The parts arrive one issue at a time (ROADMAP.md, M1).
+
+pub mod unit;
