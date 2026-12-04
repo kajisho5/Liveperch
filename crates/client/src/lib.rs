@@ -12,6 +12,7 @@
 use liveperch_core::monitor::{Monitor, RecordAction, Snapshot};
 use liveperch_core::reading;
 use liveperch_core::record::{Line, WallTime, Writer};
+use liveperch_core::screen::NotReadBecause;
 use liveperch_core::state::STALE_AFTER;
 use liveperch_core::unit::{ReadUrl, UnitUrls};
 use serde::Serialize;
@@ -44,6 +45,16 @@ impl fmt::Display for FetchError {
 }
 
 impl std::error::Error for FetchError {}
+
+impl From<&FetchError> for NotReadBecause {
+    fn from(e: &FetchError) -> NotReadBecause {
+        match e {
+            FetchError::NoReply => NotReadBecause::NoReply,
+            FetchError::Connection(_) => NotReadBecause::NoConnection,
+            FetchError::Status(code) => NotReadBecause::HttpStatus { code: *code },
+        }
+    }
+}
 
 /// The HTTP client, set up to read only.
 #[derive(Debug, Clone)]
@@ -120,12 +131,21 @@ pub async fn watch(http: Http, urls: UnitUrls, mut monitor: Monitor, records: Pa
         let result = http.get(&urls.livestream).await;
         let (at, wall) = (Instant::now(), WallTime::from_system(SystemTime::now()));
         let mut actions = Vec::new();
-        let reading_problem = match result.map_err(|e| e.to_string()).and_then(|text| reading::livestream(&text).map_err(|e| e.to_string())) {
-            Ok(live) => {
-                actions.extend(monitor.reading(at, wall, live));
-                None
+        let reading_problem = match result {
+            Err(e) => {
+                monitor.failed((&e).into());
+                Some(e.to_string())
             }
-            Err(problem) => Some(problem),
+            Ok(text) => match reading::livestream(&text) {
+                Ok(live) => {
+                    actions.extend(monitor.reading(at, wall, live));
+                    None
+                }
+                Err(e) => {
+                    monitor.failed(NotReadBecause::ReplyNotReadable { detail: e.to_string() });
+                    Some(e.to_string())
+                }
+            },
         };
         let was_read = monitor.is_read();
         actions.extend(monitor.tick(at, wall));
@@ -147,7 +167,7 @@ pub async fn watch(http: Http, urls: UnitUrls, mut monitor: Monitor, records: Pa
                 }
             }
         }
-        on_update(Update { snapshot: monitor.snapshot(at), reading_problem, record_problem: record_problem.clone() });
+        on_update(Update { snapshot: monitor.snapshot(at, wall), reading_problem, record_problem: record_problem.clone() });
     }
 }
 
