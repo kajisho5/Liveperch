@@ -264,6 +264,9 @@ export function refusedText(lang: Lang, refused: Refused, typed: string, max: nu
     case "record_not_read":
       // Only from the record screen, never from the units screen: its own words.
       return recordRefused(lang, refused);
+    case "not_checked":
+      // Only from the self-check screen (Check.tsx), never from the units screen.
+      return ja ? "自己点検がまだ終わっていません。" : "The self-check has not been made yet.";
   }
 }
 

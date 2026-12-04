@@ -2,7 +2,7 @@
 
 見本と同じ場面を作り物の本体（`fake-unit`）で流し、窓の中身を撮影します。製品には入りません。
 
-1. 場面を流します。7つの場面を同時に、10分ほど流します。各場面の最後の状態が指定したフォルダに JSON で残ります。
+1. 場面を流します。8つの場面を同時に、10分ほど流します。各場面の最後の状態が指定したフォルダに JSON で残ります。
 
    ```bash
    cargo run -p liveperch-client --example screens -- /tmp/liveperch-scenes
@@ -83,6 +83,14 @@
    ```bash
    node tools/screens/shoot-site.cjs /tmp/liveperch-shots http://localhost:4321/Liveperch/ 1
    ```
+
+10. Liveperch 自身の知らせと自己点検の画面（#19）を撮ります。1で流した場面（Idle の `p13-idle` と、配信中の `p1-calm`）を使います。自己点検の結果と記録は、中核が送る形で撮影の側が作ります。
+
+   ```bash
+   node tools/screens/shoot-check.cjs /tmp/liveperch-scenes /tmp/liveperch-shots http://localhost:4173/ 1
+   ```
+
+   配信中に知らせが出たとき、Idle で出ないとき、画面を開いても記録が「見た」にならないとき、見たあとも知らせが残るときは、失敗で終わります。
 
 - 撮影には Playwright を使います。`package.json` には入れていないので、使える環境で動かしてください。
 - 窓とアプリの間のやり取り（Tauri）は、撮影のときだけ代わりの物に差し替えます。窓には、場面の JSON をそのまま渡します。

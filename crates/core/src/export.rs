@@ -147,6 +147,12 @@ fn time(t: WallTime, offset_minutes: i32) -> String {
     format!("{y:04}-{m:02}-{d:02} {:02}:{:02}:{:02}.{:03}", rest / 3600, rest % 3600 / 60, rest % 60, t.0 % 1000)
 }
 
+/// `2026-12-04 09:41:07 UTC+09:00`: a time for a person to read, with its offset.
+pub fn wall_text(t: WallTime, offset_minutes: i32) -> String {
+    let full = time(t, offset_minutes);
+    format!("{} {}", &full[..19], zone_name(offset_minutes))
+}
+
 /// One CSV row (RFC 4180), with CRLF.
 fn row(out: &mut String, fields: &[String]) {
     for (i, field) in fields.iter().enumerate() {

@@ -11,10 +11,12 @@ mod tray;
 
 use liveperch_client::{try_unit, watch, Http, UnitControl, Update};
 use liveperch_core::alert::Thresholds;
+use liveperch_core::crash::{self, CrashList};
 use liveperch_core::export::{self, Lang};
 use liveperch_core::history::{self, History};
 use liveperch_core::monitor::Monitor;
 use liveperch_core::record;
+use liveperch_core::selfcheck::{self, SelfCheck};
 use liveperch_core::settings::{self, Settings};
 use liveperch_core::state::Mark;
 use liveperch_core::store::FileState;
@@ -44,6 +46,45 @@ struct StartProblems(Mutex<Vec<String>>);
 #[tauri::command]
 fn start_problems(problems: tauri::State<'_, StartProblems>) -> Vec<String> {
     problems.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The check made at the start, and Liveperch's own folder (issue #19; docs/design.ja.md 14.9).
+#[derive(Default)]
+struct Checked(Mutex<Option<(SelfCheck, PathBuf)>>);
+
+/// What the self-check screen shows (command `self_check`).
+#[derive(Serialize)]
+struct CheckShown {
+    check: SelfCheck,
+    /// How many of the checked things need a look (the core's count; the window adds the typefaces).
+    check_troubles: usize,
+    crashes: CrashList,
+}
+
+fn checked(app: &AppHandle) -> Result<(SelfCheck, PathBuf), Refused> {
+    app.state::<Checked>().0.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or(Refused::NotChecked)
+}
+
+#[tauri::command]
+fn self_check(app: AppHandle) -> Result<CheckShown, Refused> {
+    let (check, data) = checked(&app)?;
+    Ok(CheckShown { check_troubles: check.troubles(), check, crashes: crash::list(&data) })
+}
+
+/// The person has opened the self-check screen: the crash records there now are seen.
+#[tauri::command]
+fn crashes_seen(app: AppHandle) -> Result<(), Refused> {
+    let (_, data) = checked(&app)?;
+    crash::mark_seen(&data).map_err(|detail| Refused::NotSaved { detail })
+}
+
+/// "Write to a file": the self-check and the crash records in one text file, at the place the
+/// person picks in the system's "Save" window. Nothing is sent anywhere.
+#[tauri::command]
+async fn save_check_report(lang: Lang, offset_minutes: i32, fonts_missing: Vec<String>, app: AppHandle) -> Result<Option<String>, Refused> {
+    let (check, data) = checked(&app)?;
+    let text = crash::report_text(&check, &fonts_missing, &crash::list(&data), env!("CARGO_PKG_VERSION"), lang, std::time::SystemTime::now(), offset_minutes);
+    save_as(&app, "liveperch-check", "Text", "txt", text)
 }
 
 /// A registered unit, as the window shows it.
@@ -86,6 +127,8 @@ enum Refused {
     NoRecord,
     /// The record could not be read.
     RecordNotRead { detail: String },
+    /// The self-check has not run (the app is still starting).
+    NotChecked,
 }
 
 /// One registered unit while the app runs.
@@ -341,7 +384,7 @@ async fn save_csv(
 ) -> Result<Option<String>, Refused> {
     let path = latest_record(id, &shared)?;
     let text = export::csv(&read_record(&path)?, lang, offset_minutes);
-    save_as(&app, &path, "CSV", "csv", text)
+    save_as(&app, record_name(&path), "CSV", "csv", text)
 }
 
 /// "Save a report" (issue #16): as "Save as CSV", with the report (one HTML file that needs
@@ -357,14 +400,17 @@ async fn save_report(
     let path = latest_record(id, &shared)?;
     let made_at = record::WallTime::from_system(SystemTime::now());
     let text = export::report(&read_record(&path)?, lang, offset_minutes, made_at, env!("CARGO_PKG_VERSION"));
-    save_as(&app, &path, "HTML", "html", text)
+    save_as(&app, record_name(&path), "HTML", "html", text)
 }
 
-/// Opens the system's "Save" window, named after the record, and writes `text` to the place the
+fn record_name(path: &std::path::Path) -> &str {
+    path.file_stem().and_then(|s| s.to_str()).unwrap_or("liveperch")
+}
+
+/// Opens the system's "Save" window, with the file named `name`, and writes `text` to the place the
 /// person picks and nowhere else. `None`: the person closed the window without saving.
-fn save_as(app: &AppHandle, record: &std::path::Path, kind: &str, extension: &str, text: String) -> Result<Option<String>, Refused> {
+fn save_as(app: &AppHandle, name: &str, kind: &str, extension: &str, text: String) -> Result<Option<String>, Refused> {
     use tauri_plugin_dialog::DialogExt;
-    let name = record.file_stem().and_then(|s| s.to_str()).unwrap_or("liveperch");
     let mut dialog = app.dialog().file().set_file_name(format!("{name}.{extension}")).add_filter(kind, &[extension]);
     if let Some(window) = app.get_webview_window("main") {
         dialog = dialog.set_parent(&window);
@@ -393,6 +439,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(StartProblems::default())
         .manage(Outside::default())
+        .manage(Checked::default())
         .invoke_handler(tauri::generate_handler![
             start_problems,
             units,
@@ -405,7 +452,10 @@ fn main() {
             set_settings,
             record_view,
             save_csv,
-            save_report
+            save_report,
+            self_check,
+            crashes_seen,
+            save_check_report
         ])
         .setup(|app| {
             let (registry, problems) = start_watching(app.handle())?;
@@ -425,16 +475,23 @@ fn main() {
 fn start_watching(app: &AppHandle) -> Result<(Registry, Vec<String>), Box<dyn std::error::Error>> {
     let mut problems = Vec::new();
     let data = app.path().app_data_dir()?;
+    // From here on, a panic anywhere is written to `crashes` before anything else happens.
+    record_panics(data.clone());
+    if let Err(e) = crash::remove_old(&data, SystemTime::now()) {
+        problems.push(e);
+    }
     let records = data.join("records");
     std::fs::create_dir_all(&records)?;
-    if let Err(e) = record::remove_old(&records, record::KEEP_DEFAULT, SystemTime::now()) {
-        problems.push(format!("old records could not be removed: {e}"));
-    }
+    let old_records_problem = record::remove_old(&records, record::KEEP_DEFAULT, SystemTime::now())
+        .err()
+        .map(|e| format!("old records could not be removed: {e}"));
+    problems.extend(old_records_problem.clone());
     let settings_file = data.join("settings.json");
     // A file that cannot be read is set aside and the last good copy is used (core `store`).
     // With no copy, everything stays off; changing a setting writes a new file.
     let loaded = settings::load(&settings_file);
     problems.extend(loaded.state.problem("settings.json"));
+    let settings_check = (&loaded.state).into();
     let loaded = loaded.value.unwrap_or_default();
     {
         let mut state = outside(app);
@@ -452,6 +509,14 @@ fn start_watching(app: &AppHandle) -> Result<(Registry, Vec<String>), Box<dyn st
     // set aside blocks changes, so that nothing is written over it.
     let loaded = unit::load(&file);
     problems.extend(loaded.state.problem("units.json"));
+    let check = SelfCheck {
+        checked_at: record::WallTime::from_system(SystemTime::now()),
+        units: (&loaded.state).into(),
+        settings: settings_check,
+        records: selfcheck::can_write(&records),
+        old_records_problem,
+    };
+    *app.state::<Checked>().0.lock().unwrap_or_else(|e| e.into_inner()) = Some((check, data.clone()));
     let units = match (loaded.value, &loaded.state) {
         (Some(units), _) => Some(units),
         (None, FileState::Damaged { kept_as: None, .. } | FileState::Newer { kept_as: None, .. }) => None,
@@ -464,4 +529,23 @@ fn start_watching(app: &AppHandle) -> Result<(Registry, Vec<String>), Box<dyn st
     }
     registry.units = units;
     Ok((registry, problems))
+}
+
+/// Writes a crash record when any part of the app panics, then does what Rust would have done.
+/// Writing the record never stops anything: if it cannot be written, nothing else changes.
+fn record_panics(data: PathBuf) {
+    let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).ok();
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let payload = info.payload();
+        let message = payload
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_string())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "no error text".to_string());
+        let location = info.location().map(|l| format!("{}:{}", l.file(), l.line()));
+        let record = crash::new_record(SystemTime::now(), env!("CARGO_PKG_VERSION"), &message, location, home.as_deref());
+        let _ = crash::write(&data, &record);
+        previous(info);
+    }));
 }

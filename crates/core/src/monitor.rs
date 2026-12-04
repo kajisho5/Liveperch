@@ -306,6 +306,7 @@ impl Monitor {
     pub fn snapshot(&self, now: Instant, wall: WallTime) -> Snapshot {
         let current = self.latest.current(now);
         let found: Findings = self.history.findings(now, &self.thresholds);
+        let read_idle = matches!(current, Current::Read(r) if r.status == UnitStatus::Idle);
         let (status, numbers) = match current {
             Current::Read(r) => (
                 Some(r.status.word().to_owned()),
@@ -320,6 +321,7 @@ impl Monitor {
             product_name: self.product.as_ref().and_then(|p| p.product_name.clone()),
             software_version: self.product.as_ref().and_then(|p| p.software_version.clone()),
             status,
+            read_idle,
             road: self.road(now),
             situation: self.situation(now, wall, &found),
             since_last_reading_ms: since_last_ms,
@@ -351,6 +353,9 @@ pub struct Snapshot {
     pub software_version: Option<String>,
     /// The unit's word, when read. `None` when not read.
     pub status: Option<String>,
+    /// Read now, and the unit says Idle. Liveperch's notices about itself wait until every unit
+    /// is like this (docs/design.ja.md 14.3, 14.9): a unit not read is not taken as not streaming.
+    pub read_idle: bool,
     pub road: Road,
     pub situation: Situation,
     /// How long since the last reading arrived, if one ever did.
