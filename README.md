@@ -7,7 +7,7 @@
 
 **A read-only watcher for Blackmagic streaming encoders.** It sits next to a Web Presenter HD / 4K or Streaming Encoder HD / 4K on your LAN, reads its state, and shows whether the cache is starting to fill.
 
-[Download](https://github.com/kajisho5/Liveperch/releases) · [Manual](docs/manual.md) · [Design document (Japanese)](docs/design.ja.md) · [Roadmap (Japanese)](ROADMAP.md) · [日本語](docs/ja/README.md)
+[Page](https://kajisho5.github.io/Liveperch/) · [Download](https://github.com/kajisho5/Liveperch/releases) · [Manual](docs/manual.md) · [Design document (Japanese)](docs/design.ja.md) · [Roadmap (Japanese)](ROADMAP.md) · [日本語](docs/ja/README.md)
 
 > **Status: a trial version (0.2.0). It has not yet been tried with a real unit.**
 > So far it has only been run against a made-up server that answers the way Blackmagic's documents describe. The notice thresholds are provisional. The Windows installer is not signed. The Mac `.dmg` is signed and notarized by Apple from the version after 0.2.0. What has been checked and what has not is in the [manual](docs/manual.md#checked-and-not-checked).

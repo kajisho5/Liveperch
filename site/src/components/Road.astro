@@ -1,0 +1,168 @@
+---
+// The app's own picture, drawn large: the road from the unit to the destination, with the cache
+// on it (DESIGN.md: the line is the subject). On load the cache fills once and the line turns
+// amber, to explain what the app watches for. Two drawings: one across for wide screens, one
+// down for phones, so the labels stay readable. The names are made up (DESIGN.md, CLAUDE.md).
+interface Props {
+  cache: string;
+}
+const { cache } = Astro.props;
+---
+
+<div class="road" aria-hidden="true">
+  <svg class="across" viewBox="0 0 1056 120">
+    <text x="0" y="56" class="name">Web Presenter HD</text>
+    <text x="0" y="86" class="sub">192.0.2.21</text>
+    <line x1="236" y1="64" x2="380" y2="64" class="ink" />
+    <text x="380" y="22" class="sub small">{cache}</text>
+    <text x="676" y="22" class="pct small" text-anchor="end">23 %</text>
+    <rect x="380.5" y="38.5" width="295" height="51" rx="3" class="box" />
+    <rect x="382" y="40" width="292" height="48" rx="2" class="fill" />
+    <line x1="676" y1="64" x2="818" y2="64" class="after" />
+    <g class="ok"><circle cx="836" cy="64" r="13" /><path d="M830 64l4 4 8-8" /></g>
+    <g class="look"><circle cx="836" cy="64" r="13" /><path d="M836 57v9" /><circle cx="836" cy="71" r="1.7" class="dot" /></g>
+    <text x="868" y="56" class="name">Example Live</text>
+    <text x="868" y="86" class="sub">Streaming</text>
+  </svg>
+  <svg class="down" viewBox="0 0 340 300">
+    <text x="0" y="22" class="name">Web Presenter HD</text>
+    <text x="0" y="48" class="sub">192.0.2.21</text>
+    <line x1="14" y1="62" x2="14" y2="106" class="ink" />
+    <text x="0" y="98" class="sub small" dx="30">{cache}</text>
+    <text x="340" y="98" class="pct small" text-anchor="end">23 %</text>
+    <rect x="0.5" y="106.5" width="339" height="47" rx="3" class="box" />
+    <rect x="2" y="108" width="336" height="44" rx="2" class="fill" />
+    <line x1="14" y1="154" x2="14" y2="206" class="after" />
+    <g class="ok"><circle cx="14" cy="222" r="13" /><path d="M8 222l4 4 8-8" /></g>
+    <g class="look"><circle cx="14" cy="222" r="13" /><path d="M14 215v9" /><circle cx="14" cy="229" r="1.7" class="dot" /></g>
+    <text x="44" y="230" class="name">Example Live</text>
+    <text x="44" y="258" class="sub">Streaming</text>
+  </svg>
+</div>
+
+<style>
+  .road svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .down {
+    display: none !important;
+    max-width: 340px;
+  }
+  @media (max-width: 760px) {
+    .across {
+      display: none !important;
+    }
+    .down {
+      display: block !important;
+    }
+  }
+  .name {
+    fill: var(--ink);
+    font-size: 22px;
+    font-weight: 600;
+  }
+  .sub {
+    fill: var(--mute);
+    font-size: 16px;
+  }
+  .small {
+    font-size: 15px;
+  }
+  .pct {
+    fill: var(--amber);
+    font-family: var(--condensed);
+    font-variant-numeric: tabular-nums;
+  }
+  .ink {
+    stroke: var(--ink);
+    stroke-width: 3;
+  }
+  .box {
+    fill: var(--well);
+    stroke: var(--edge);
+  }
+  .fill {
+    fill: var(--amber);
+    transform-box: fill-box;
+    transform-origin: left center;
+    transform: scaleX(0.23);
+  }
+  .after {
+    stroke: var(--amber);
+    stroke-width: 3;
+    stroke-dasharray: 10 8;
+  }
+  .ok circle {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2.5;
+  }
+  .ok path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .ok {
+    opacity: 0;
+  }
+  .look circle {
+    fill: var(--amber);
+  }
+  .look path {
+    stroke: var(--on-amber);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+  }
+  .look .dot {
+    fill: var(--on-amber);
+  }
+
+  /* Played once, as an explanation: calm first, then the cache fills and the road turns amber.
+     The fill moves on screen, so ease-in-out; the marks appear, so ease-out. */
+  @media (prefers-reduced-motion: no-preference) {
+    .fill {
+      transform: scaleX(0.02);
+      animation: fill 2200ms var(--ease-in-out) 500ms forwards;
+    }
+    .after {
+      stroke: var(--ink);
+      stroke-dasharray: none;
+      animation: amber 1ms linear 1900ms forwards;
+    }
+    .ok {
+      opacity: 1;
+      animation: gone 1ms linear 1900ms forwards;
+    }
+    .look,
+    .pct {
+      opacity: 0;
+      animation: shown 200ms var(--ease-out) 1900ms forwards;
+    }
+  }
+  @keyframes fill {
+    to {
+      transform: scaleX(0.23);
+    }
+  }
+  @keyframes amber {
+    to {
+      stroke: var(--amber);
+      stroke-dasharray: 10 8;
+    }
+  }
+  @keyframes gone {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes shown {
+    to {
+      opacity: 1;
+    }
+  }
+</style>

@@ -1,0 +1,420 @@
+---
+// The one page, in either language (issue #36; option "一本の道" of the three compared in
+// docs/design/lp/). Look: DESIGN.md. Motion and touch details: emilkowalski/skills (MIT).
+import "@fontsource/ibm-plex-sans/400.css";
+import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/ibm-plex-sans-jp/400.css";
+import "@fontsource/ibm-plex-sans-jp/600.css";
+import "@fontsource/ibm-plex-sans-condensed/500.css";
+import { Picture } from "astro:assets";
+import logo from "../../../assets/logo/logo-on-dark.svg";
+import icon from "../../../assets/logo/app-icon.svg";
+import iconPng from "../../../assets/logo/app-icon-256.png";
+import social from "../../../assets/social/social-preview.png";
+import screenEn from "../assets/screen-en.png";
+import screenJa from "../assets/screen-ja.png";
+import Road from "./Road.astro";
+import { links, version, words, type Lang } from "../text";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const w = words[lang];
+const base = import.meta.env.BASE_URL;
+const here = new URL(lang === "ja" ? `${base}ja/` : base, Astro.site).href;
+const other = lang === "ja" ? base : `${base}ja/`;
+const screen = lang === "ja" ? screenJa : screenEn;
+const ogImage = new URL(social.src, Astro.site).href;
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0C0D10" />
+    <meta name="color-scheme" content="dark" />
+    <title>{w.title}</title>
+    <meta name="description" content={w.description} />
+    <link rel="canonical" href={here} />
+    <link rel="alternate" hreflang="en" href={new URL(base, Astro.site).href} />
+    <link rel="alternate" hreflang="ja" href={new URL(`${base}ja/`, Astro.site).href} />
+    <link rel="icon" href={icon.src} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href={iconPng.src} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={w.title} />
+    <meta property="og:description" content={w.description} />
+    <meta property="og:url" content={here} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a href={lang === "ja" ? `${base}ja/` : base} class="home"
+          ><img src={logo.src} width="140" height="36" alt="Liveperch" /></a
+        >
+        <nav>
+          <a href="#reads" class="part">{w.nav.reads}</a>
+          <a href="#notices" class="part">{w.nav.notices}</a>
+          <a href="#promises" class="part">{w.nav.promises}</a>
+          <a href="#download" class="part">{w.nav.download}</a>
+          <a href={other} hreflang={lang === "ja" ? "en" : "ja"} lang={lang === "ja" ? "en" : "ja"}>{w.nav.other}</a>
+        </nav>
+      </header>
+
+      <main>
+        <div class="hero">
+          <h1>{w.h1}</h1>
+          <p class="lead">{w.lead}</p>
+          <div class="act">
+            <a class="btn btn-main" href={links.releases}>{w.download}<span class="num">{version}</span></a>
+            <a class="btn btn-line" href={links.manual[lang]}>{w.manual}</a>
+          </div>
+          <p class="status">{w.status}</p>
+        </div>
+
+        <Road cache={w.road.cache} />
+        <p class="caption">{w.road.caption}</p>
+
+        <div class="shot">
+          <Picture
+            src={screen}
+            formats={["avif", "webp"]}
+            widths={[800, 1200, 2400]}
+            sizes="(max-width: 1120px) calc(100vw - 40px), 1056px"
+            alt={w.road.alt}
+          />
+        </div>
+
+        <section id="reads">
+          <h2>{w.reads.title}</h2>
+          <dl>{w.reads.rows.map(([a, b]) => (<><dt>{a}</dt><dd>{b}</dd></>))}</dl>
+        </section>
+
+        <section id="notices">
+          <h2>{w.notices.title}</h2>
+          <div>
+            <dl>{w.notices.rows.map(([a, b]) => (<><dt>{a}</dt><dd>{b}</dd></>))}</dl>
+            {w.notices.note.map((n) => <p class="note">{n}</p>)}
+          </div>
+        </section>
+
+        <section id="record">
+          <h2>{w.record.title}</h2>
+          <dl>{w.record.rows.map(([a, b]) => (<><dt>{a}</dt><dd>{b}</dd></>))}</dl>
+        </section>
+
+        <section id="promises">
+          <h2>{w.promises.title}</h2>
+          <dl>{w.promises.rows.map(([a, b]) => (<><dt>{a}</dt><dd>{b}</dd></>))}</dl>
+        </section>
+
+        <section id="lan">
+          <h2>{w.lan.title}</h2>
+          <p class="text">{w.lan.text}</p>
+        </section>
+
+        <section id="download">
+          <h2>{w.get.title}</h2>
+          <div>
+            <dl>{w.get.rows.map(([a, b]) => (<><dt>{a}</dt><dd>{b}</dd></>))}</dl>
+            <div class="act">
+              <a class="btn btn-main" href={links.releases}>{w.download}<span class="num">{version}</span></a>
+              <a class="btn btn-line" href={links.manual[lang]}>{w.manual}</a>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer>
+        {w.foot.map((f) => <p>{f}</p>)}
+        <p><a href={links.repo}>{w.page}</a></p>
+      </footer>
+    </div>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --panel: #1e2127;
+    --well: #0c0d10;
+    --raised: #262a31;
+    --edge: #31353d;
+    --ink: #f3f1ec;
+    --mute: #a3a7ae;
+    --faint: #4b5059;
+    --amber: #ffb020;
+    --on-amber: #1b1300;
+    --condensed: "IBM Plex Sans Condensed", "IBM Plex Sans", sans-serif;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    color-scheme: dark;
+  }
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  html {
+    background: var(--well);
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    scroll-padding-top: 24px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+  body {
+    margin: 0;
+    color: var(--ink);
+    font-family: "IBM Plex Sans", "IBM Plex Sans JP", sans-serif;
+    font-size: 16px;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  p,
+  dl,
+  dd {
+    margin: 0;
+  }
+  h1,
+  h2 {
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    word-break: auto-phrase;
+  }
+  h2 {
+    text-wrap: balance;
+  }
+  a {
+    color: inherit;
+    touch-action: manipulation;
+  }
+  a:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+  img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+  .num {
+    font-family: var(--condensed);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .wrap {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 max(32px, env(safe-area-inset-right)) 0 max(32px, env(safe-area-inset-left));
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    min-height: 88px;
+  }
+  header .home {
+    flex-shrink: 0;
+  }
+  header img {
+    height: 30px;
+    width: auto;
+  }
+  header nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    column-gap: 24px;
+    font-size: 14px;
+  }
+  header nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--mute);
+    text-decoration: none;
+    transition: color 150ms ease;
+  }
+
+  .hero {
+    padding: 72px 0 72px;
+  }
+  .hero h1 {
+    font-size: clamp(34px, 5.4vw, 60px);
+    line-height: 1.2;
+    max-width: 15em;
+  }
+  .lead {
+    margin-top: 24px;
+    font-size: 18px;
+    max-width: 38em;
+    color: var(--mute);
+  }
+  .act {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 36px;
+  }
+  .status {
+    margin-top: 18px;
+    font-size: 14px;
+    color: var(--mute);
+  }
+
+  /* Press feedback on every button (emilkowalski/skills: scale 0.97, strong ease-out). */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 22px;
+    border-radius: 999px;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1;
+    user-select: none;
+    -webkit-user-select: none;
+    transition:
+      transform 160ms var(--ease-out),
+      background-color 150ms ease;
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+  .btn-main {
+    background: var(--ink);
+    color: var(--panel);
+  }
+  .btn-line {
+    border: 1px solid var(--edge);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    header nav a:hover {
+      color: var(--ink);
+    }
+    .btn-main:hover {
+      background: #fff;
+    }
+    .btn-line:hover {
+      background: var(--raised);
+    }
+  }
+
+  .caption {
+    margin-top: 28px;
+    font-size: 14px;
+    color: var(--mute);
+    max-width: 52em;
+  }
+  .shot {
+    margin: 64px 0 72px;
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--panel);
+    aspect-ratio: 1200 / 760;
+  }
+  .shot img {
+    width: 100%;
+  }
+
+  section {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 40px;
+    padding: 56px 0;
+    border-top: 1px solid var(--edge);
+  }
+  section h2 {
+    font-size: 24px;
+    line-height: 1.4;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: 10em 1fr;
+    gap: 14px 24px;
+    max-width: 46em;
+  }
+  dt {
+    font-weight: 600;
+  }
+  dd,
+  section .text,
+  .note {
+    color: var(--mute);
+  }
+  section .text {
+    max-width: 46em;
+  }
+  .note {
+    margin-top: 16px;
+    max-width: 46em;
+    font-size: 15px;
+  }
+  dl + .note {
+    margin-top: 28px;
+  }
+
+  footer {
+    border-top: 1px solid var(--edge);
+    padding: 40px 0 max(80px, env(safe-area-inset-bottom));
+    font-size: 14px;
+    color: var(--mute);
+  }
+  footer p + p {
+    margin-top: 8px;
+  }
+  footer p {
+    max-width: 60em;
+  }
+
+  @media (max-width: 760px) {
+    .wrap {
+      padding: 0 max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+    }
+    header {
+      min-height: 72px;
+    }
+    header nav .part {
+      display: none;
+    }
+    .hero {
+      padding: 32px 0 48px;
+    }
+    .lead {
+      font-size: 17px;
+    }
+    .shot {
+      margin: 48px 0 56px;
+    }
+    section {
+      grid-template-columns: 1fr;
+      gap: 20px;
+      padding: 40px 0;
+    }
+    dl {
+      grid-template-columns: 1fr;
+      gap: 0;
+    }
+    dd {
+      margin-bottom: 14px;
+    }
+  }
+</style>
