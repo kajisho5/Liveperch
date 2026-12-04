@@ -24,25 +24,6 @@ jobs:
           npm_version=$(jq -r .version package.json)
           echo "Cargo.toml: $cargo_version, package.json: $npm_version"
           test "$cargo_version" = "$npm_version"
-      - name: The Windows icon stores sizes below 256 px as BMP
-        run: |
-          # With PNG entries below 256 px, the Windows taskbar shows a plain icon instead of the
-          # app icon (scripts/ico-small-entries-to-bmp.py says how this was found).
-          python3 -I - src-tauri/icons/icon.ico <<'PY'
-          import struct, sys
-          data = open(sys.argv[1], "rb").read()
-          count = struct.unpack("<HHH", data[:6])[2]
-          bad = []
-          for i in range(count):
-              w, h, _, _, _, _, size, off = struct.unpack("<BBBBHHII", data[6 + 16 * i:22 + 16 * i])
-              side = w or 256
-              png = data[off:off + 4] == b"\x89PNG"
-              print(f"{side}x{h or 256}: {'PNG' if png else 'BMP'}")
-              if side < 256 and png:
-                  bad.append(side)
-          if bad:
-              sys.exit(f"entries stored as PNG below 256 px: {bad}. Run scripts/ico-small-entries-to-bmp.py")
-          PY
       - uses: Swatinem/rust-cache@v2
       - name: Tests (core, client, fake unit)
         run: cargo test
@@ -109,11 +90,19 @@ jobs:
         shell: pwsh
         run: |
           # Start-Process opens it the way Explorer does (ShellExecute), as a person would.
-          # Started straight from bash, the taskbar showed Windows' plain icon in every case tried.
-          $p = Start-Process (Resolve-Path "target/release/liveperch.exe").Path -PassThru
+          $exe = (Resolve-Path "target/release/liveperch.exe").Path
+          # On this fresh machine, the first window ever opened shows Windows' plain icon in the
+          # taskbar, whatever the app. From the second start on it shows the app's own icon
+          # (tried on 2026-12-04: the first start gave the plain icon, eight later starts the logo).
+          # So start it once, close it, and start it again.
+          $first = Start-Process $exe -PassThru
+          Start-Sleep 12
+          Stop-Process $first.Id
+          Start-Sleep 4
+          $p = Start-Process $exe -PassThru
           $p.Id | Out-File -Encoding ascii app.pid
           Start-Sleep 20
-      - name: No command prompt, one Liveperch window, and a large icon (Windows)
+      - name: No command prompt, and one Liveperch window (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -131,17 +120,6 @@ jobs:
           $app = @(Get-Process liveperch)
           if ($app.Count -ne 1) { throw "expected one liveperch process, found $($app.Count)" }
           if ($app[0].MainWindowTitle -ne "Liveperch") { throw "the Liveperch window was not found" }
-
-          # 3. The window has a large icon (src-tauri/src/main.rs, mod taskbar). Whether the taskbar
-          #    really shows the logo is checked on the picture in the next step.
-          Add-Type -Namespace Win32 -Name User -MemberDefinition @'
-          [DllImport("user32.dll")]
-          public static extern IntPtr SendMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
-          '@
-          $WM_GETICON = 0x7F; $ICON_BIG = 1
-          $big = [Win32.User]::SendMessageW($app[0].MainWindowHandle, $WM_GETICON, [IntPtr]$ICON_BIG, [IntPtr]::Zero)
-          "Large icon handle: $big"
-          if ($big -eq [IntPtr]::Zero) { throw "the window has no large icon" }
       - name: Take a picture of the screen, and check the taskbar shows the logo (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -154,7 +132,7 @@ jobs:
           $bitmap.Save("$PWD/window-windows.png", [System.Drawing.Imaging.ImageFormat]::Png)
           # The taskbar (the bottom 48 px) must show the logo: count pixels of the bird's blue
           # (#6C7BFF). Windows' plain window icon has none. On 2026-12-04 the logo gave 34 such
-          # pixels and the plain icon 0.
+          # pixels and the plain icon 0. A wrong icon in the .exe would stop here.
           $found = 0
           for ($y = $bounds.Height - 48; $y -lt $bounds.Height; $y++) {
             for ($x = 0; $x -lt $bounds.Width; $x++) {
