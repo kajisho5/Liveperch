@@ -696,7 +696,7 @@ Livecanary 20.6 の3と6、見本 U12・U13 を、Liveperch に当てはめた�
 | 確認してよいか（`may_look`、`may_look_now`）、配信していないと確かめられたか（`on_air`）、何を知らせるか（`offer`） | `crates/core/src/update.rs` |
 | GitHub の答えの読み取り（`parse_latest`）、問い合わせの結果（`Found`）、画面に出すこと（`outcome`） | `crates/core/src/release.rs` |
 
-- Livecanary と違うところ：時刻は Liveperch の `WallTime`（1970年からのミリ秒）で持つ。GitHub の時刻は `2026-12-04T10:57:33Z` の形だけを読む。配信しているかは OBS ではなく登録した本体から決める（14.3）。Mac のインストーラーは Apple シリコン用だけ（`_aarch64.dmg`。17章）
+- Livecanary と違うところ：時刻は Liveperch の `WallTime`（1970年からのミリ秒）で持つ。GitHub の時刻は `2026-12-04T10:57:33Z` の形だけを読む。配信しているかは OBS ではなく登録した本体から決める（14.3）。Mac のインストーラーは Apple シリコン用だけ（17章）。リリースの中の `.dmg` を探す（0.3.0 から、runway で公証した `Liveperch-<バージョン>.dmg`。0.2.0 は `Liveperch_0.2.0_aarch64.dmg`）
 - バージョンの比べ方に `semver` 1.0.28 を使う（https://crates.io/crates/semver 。2026-12-04 に、いちばん新しい安定バージョンであることを確かめた。Livecanary と同じ）
 
 ### 14.11 更新の画面と、GitHub への問い合わせ（14.7 の3）
