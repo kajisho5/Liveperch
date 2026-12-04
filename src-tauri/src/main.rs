@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod tray;
+mod updates;
 
 use liveperch_client::{try_unit, watch, Http, UnitControl, Update};
 use liveperch_core::alert::Thresholds;
@@ -129,6 +130,12 @@ enum Refused {
     RecordNotRead { detail: String },
     /// The self-check has not run (the app is still starting).
     NotChecked,
+    /// "Look now" cannot ask now (issue #19): the core's reason.
+    NotNow { why: liveperch_core::update::Why },
+    /// There is no release page from GitHub's last answer to open.
+    NoRelease,
+    /// The system did not open the page.
+    NotOpened { detail: String },
 }
 
 /// One registered unit while the app runs.
@@ -148,6 +155,21 @@ struct OutsideState {
     settings: Settings,
     file: Option<PathBuf>,
     marks: HashMap<u64, Mark>,
+    /// The latest word of each unit, `None` while it is not read (issue #19: whether a unit may
+    /// be streaming).
+    words: HashMap<u64, Option<String>>,
+}
+
+/// The ids of the units being read, once they are set up.
+fn unit_ids(app: &AppHandle) -> Option<Vec<u64>> {
+    let shared = app.try_state::<Shared>()?;
+    let ids = lock(&shared).entries.iter().map(|e| e.id).collect();
+    Some(ids)
+}
+
+/// The latest word of each unit (`None` while not read). A unit with no update yet is missing.
+fn unit_words(app: &AppHandle) -> HashMap<u64, Option<String>> {
+    outside(app).words.clone()
 }
 
 fn outside(app: &AppHandle) -> MutexGuard<'_, OutsideState> {
@@ -160,6 +182,7 @@ fn after_update(app: &AppHandle, id: u64, update: &Update) {
     let (sound, tray_on, marks) = {
         let mut state = outside(app);
         state.marks.insert(id, update.snapshot.road.mark);
+        state.words.insert(id, update.snapshot.status.clone());
         (state.settings.sound, state.settings.tray, state.marks.values().copied().collect::<Vec<_>>())
     };
     if let (true, Some(level)) = (sound, update.chime) {
@@ -306,6 +329,7 @@ fn remove_unit(id: u64, shared: tauri::State<'_, Shared>) -> Result<(), Refused>
     let (tray_on, marks) = {
         let mut state = outside(&app);
         state.marks.remove(&id);
+        state.words.remove(&id);
         (state.settings.tray, state.marks.values().copied().collect::<Vec<_>>())
     };
     if tray_on {
@@ -440,6 +464,7 @@ fn main() {
         .manage(StartProblems::default())
         .manage(Outside::default())
         .manage(Checked::default())
+        .manage(updates::Updating::default())
         .invoke_handler(tauri::generate_handler![
             start_problems,
             units,
@@ -455,7 +480,11 @@ fn main() {
             save_report,
             self_check,
             crashes_seen,
-            save_check_report
+            save_check_report,
+            updates::update_shown,
+            updates::set_update_consent,
+            updates::look_now,
+            updates::open_release_page
         ])
         .setup(|app| {
             let (registry, problems) = start_watching(app.handle())?;
@@ -503,6 +532,7 @@ fn start_watching(app: &AppHandle) -> Result<(Registry, Vec<String>), Box<dyn st
             problems.push(format!("the tray mark could not be shown: {e}"));
         }
     }
+    problems.extend(updates::start(app, &data));
     let file = data.join("units.json");
     // A file that cannot be read is set aside and the last good copy is used (core `store`).
     // With no copy, no unit is registered and new ones can be. Only a file that could not be

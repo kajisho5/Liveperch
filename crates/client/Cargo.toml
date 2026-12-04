@@ -8,7 +8,9 @@ repository.workspace = true
 
 [dependencies]
 liveperch-core = { path = "../core" }
-reqwest.workspace = true
+# The units are read over plain http://. The one question to GitHub (issue #19, `github.rs`)
+# needs https://: the system's own TLS, HTTP/1.1 only (no ALPN, no HTTP/2).
+reqwest = { workspace = true, features = ["native-tls-no-alpn"] }
 serde.workspace = true
 tokio = { workspace = true, features = ["time"] }
 

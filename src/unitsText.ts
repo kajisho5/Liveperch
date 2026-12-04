@@ -267,6 +267,11 @@ export function refusedText(lang: Lang, refused: Refused, typed: string, max: nu
     case "not_checked":
       // Only from the self-check screen (Check.tsx), never from the units screen.
       return ja ? "自己点検がまだ終わっていません。" : "The self-check has not been made yet.";
+    case "not_now":
+    case "no_release":
+    case "not_opened":
+      // Only from the update screen (Update.tsx, its own words), never from the units screen.
+      return ja ? "いまはできません。" : "Not possible now.";
   }
 }
 

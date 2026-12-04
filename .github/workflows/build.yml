@@ -91,6 +91,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Tests on this system (core, client, fake unit)
         run: cargo test
+      - name: Ask the real GitHub once, over this system's TLS (issue #19)
+        env:
+          LIVEPERCH_REAL_RELEASE: "1"
+        run: cargo test -p liveperch-client --test github_real -- --nocapture
       - name: Lint the app
         run: cargo clippy -p liveperch -- -D warnings
       - name: Build
@@ -280,7 +284,7 @@ jobs:
         run: |
           notes="docs/release-notes/$VERSION.md"
           test -f "$notes" || { echo "write $notes before releasing $VERSION" && exit 1; }
-          # Versions below 1.0 are published as pre-releases.
-          flag=""
-          case "$VERSION" in 0.*) flag="--prerelease" ;; esac
-          gh release create "v$VERSION" artifacts/* --title "Liveperch $VERSION" --notes-file "$notes" $flag
+          # Every version is published as a pre-release first. Liveperch never tells about a
+          # pre-release (GitHub's /releases/latest skips them). promote.yml makes it the latest
+          # 3 days later (docs/design.ja.md 14.10 and 14.11).
+          gh release create "v$VERSION" artifacts/* --title "Liveperch $VERSION" --notes-file "$notes" --prerelease

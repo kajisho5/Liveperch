@@ -126,11 +126,24 @@ The records, the registered units and the settings are in this folder:
 | Sound and tray mark settings | `settings.json` |
 | The last good copy of the two files above | `units.json.good`, `settings.json.good` |
 | A file that could not be read | `units.json.damaged` and so on. A file written by a newer Liveperch is kept as `units.json.format-2` and so on |
+| Whether to look for new versions, and GitHub's last answer | `updates.json` (and its copy, `updates.json.good`) |
 | Records of Liveperch stopping unexpectedly | the `crashes` folder. Those older than 30 days, and beyond the newest 50, are deleted at start |
 
 Liveperch never deletes a file that could not be read. It sets the file aside under the names above, uses the last good copy, and says so in the window.
 
 When it starts, Liveperch deletes the records last written more than 30 days before. To delete them sooner, close Liveperch and delete the files in `records`. Deleting the whole folder also deletes the registered units and the settings.
+
+## New versions
+
+Liveperch can tell you when a new version is out. It is off until you turn it on: until then, Liveperch asks nothing. Until you choose, a line at the top of the main screen asks you to.
+
+- Turn it on in **About** → **Updates** → **Look for new versions**. You can turn it off there at any time
+- When it is on, Liveperch asks GitHub at most once a day, and only when it can tell that no unit is streaming: no unit is registered, or every unit is read and reports Idle. While a unit streams, or while a unit cannot be read, it does not ask. **Look now** does not wait a day, but waits for the same conditions
+- GitHub gets this PC's IP address, the time and the name "Liveperch". Liveperch sends no version, system, unit address or name
+- A new version shows as one line at the top of the main screen, without colour, sound or tray mark. The line waits while a unit may be streaming
+- Liveperch downloads nothing and changes nothing. **Open the release page** opens Liveperch's page on GitHub in your browser. Download the installer there, close Liveperch, and install it by hand
+- A new major version (such as 1.0.0) is shown with a request to read the release notes first
+- A new version is published as a test version first, and becomes the one Liveperch tells about 3 days later. A test version is never shown
 
 ## Who it talks to
 
@@ -138,7 +151,8 @@ When it starts, Liveperch deletes the records last written more than 30 days bef
 - It reads two places on the unit: `/system/product` (product name and software version) and `/livestreams/0` (the stream state)
 - It never reads `/livestreams/0/activePlatform`, which holds the stream key and passphrase, and never connects to TCP 9977, which sends the stream key as soon as anything connects
 - The exchange is plain `http://`, not encrypted, as in every example in Blackmagic's documents. Only the state numbers go over it
-- It does not search for units. It sends nothing to the internet: no usage data, no update checks
+- It does not search for units. It sends no usage data
+- The one exception is looking for a new version, only if you turn it on (see [New versions](#new-versions))
 - The typefaces are inside the app, not fetched
 
 ## Checked and not checked

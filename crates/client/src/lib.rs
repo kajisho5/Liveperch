@@ -3,11 +3,16 @@
 //! - Only [`ReadUrl`]s are fetched, and only the core can make one, so only the places the core
 //!   allows are ever asked. There is no way here to send anything but `GET`.
 //! - No proxy, no redirects, no TLS, no name lookup (the URLs hold IP addresses): a request goes
-//!   straight to the unit on the LAN and nowhere else.
+//!   straight to the unit on the LAN and nowhere else. Only `http://` URLs are made by the core
+//!   for units, so the TLS that `github` needs is never used for a unit.
 //! - A reply has [`STALE_AFTER`] (3 seconds) to arrive.
 //! - Every decision about what was read is made by the core's [`Monitor`]. This crate fetches,
 //!   hands the replies over, and writes the record files the monitor asks for.
 //! - The WebSocket is added after M0, once its URL is known (issue #2).
+//! - Apart from the units, it asks GitHub one question: is there a newer Liveperch ([`github`],
+//!   issue #19). That question alone goes over `https://`.
+
+pub mod github;
 
 use liveperch_core::alert::Level;
 use liveperch_core::monitor::{Monitor, RecordAction, Snapshot};

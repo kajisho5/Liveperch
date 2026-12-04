@@ -139,7 +139,33 @@ export type Refused =
   | { kind: "tray_not_shown"; detail: string }
   | { kind: "no_record" }
   | { kind: "record_not_read"; detail: string }
-  | { kind: "not_checked" };
+  | { kind: "not_checked" }
+  | { kind: "not_now"; why: LookWhy }
+  | { kind: "no_release" }
+  | { kind: "not_opened"; detail: string };
+
+/** New versions (issue #19; crates/core/src/update.rs and release.rs, src-tauri/src/updates.rs). */
+export type Consent = "not_asked" | "allowed" | "off";
+export type LookWhy = "not_allowed" | "on_air" | "on_air_not_known" | "settings_from_copy" | "too_soon";
+export type Release = { version: string; published: number; page: string; file: string | null };
+export type Outcome =
+  | { kind: "not_yet" }
+  | { kind: "up_to_date" }
+  | { kind: "newer"; release: Release; major: boolean }
+  | { kind: "none_published" }
+  | { kind: "limited" }
+  | { kind: "failed"; why: string };
+export type UpdateShown = {
+  consent: Consent;
+  outcome: Outcome;
+  last_at: number | null;
+  cannot_look: LookWhy | null;
+  asking: boolean;
+  from_copy: boolean;
+  not_saved: string | null;
+  version: string;
+  os: "windows" | "macos" | "other";
+};
 
 /** "Test" (crates/core/src/trial.rs). */
 export type Reach = { kind: "reached" } | { kind: "no_connection"; detail: string } | { kind: "no_reply" };
