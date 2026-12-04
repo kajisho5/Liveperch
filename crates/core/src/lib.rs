@@ -7,6 +7,7 @@
 //! The core never touches the network or the operating system, so all of it can be tested
 //! anywhere. The parts arrive one issue at a time (ROADMAP.md, M1).
 
+pub mod alert;
 pub mod reading;
 pub mod state;
 pub mod unit;
