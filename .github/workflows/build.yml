@@ -24,6 +24,25 @@ jobs:
           npm_version=$(jq -r .version package.json)
           echo "Cargo.toml: $cargo_version, package.json: $npm_version"
           test "$cargo_version" = "$npm_version"
+      - name: The Windows icon stores sizes below 256 px as BMP
+        run: |
+          # With PNG entries below 256 px, the Windows taskbar shows a plain icon instead of the
+          # app icon (scripts/ico-small-entries-to-bmp.py says how this was found).
+          python3 -I - src-tauri/icons/icon.ico <<'PY'
+          import struct, sys
+          data = open(sys.argv[1], "rb").read()
+          count = struct.unpack("<HHH", data[:6])[2]
+          bad = []
+          for i in range(count):
+              w, h, _, _, _, _, size, off = struct.unpack("<BBBBHHII", data[6 + 16 * i:22 + 16 * i])
+              side = w or 256
+              png = data[off:off + 4] == b"\x89PNG"
+              print(f"{side}x{h or 256}: {'PNG' if png else 'BMP'}")
+              if side < 256 and png:
+                  bad.append(side)
+          if bad:
+              sys.exit(f"entries stored as PNG below 256 px: {bad}. Run scripts/ico-small-entries-to-bmp.py")
+          PY
       - uses: Swatinem/rust-cache@v2
       - name: Tests (core, client, fake unit)
         run: cargo test
@@ -89,7 +108,7 @@ jobs:
           fi
           echo "$!" > app.pid
           sleep 20
-      - name: No command prompt, and an icon in the taskbar (Windows)
+      - name: No command prompt, and one Liveperch window (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -107,16 +126,6 @@ jobs:
           $app = @(Get-Process liveperch)
           if ($app.Count -ne 1) { throw "expected one liveperch process, found $($app.Count)" }
           if ($app[0].MainWindowTitle -ne "Liveperch") { throw "the Liveperch window was not found" }
-
-          # 3. The window has a large icon, which is what the taskbar shows.
-          Add-Type -Namespace Win32 -Name User -MemberDefinition @'
-          [DllImport("user32.dll")]
-          public static extern IntPtr SendMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
-          '@
-          $WM_GETICON = 0x7F; $ICON_BIG = 1
-          $big = [Win32.User]::SendMessageW($app[0].MainWindowHandle, $WM_GETICON, [IntPtr]$ICON_BIG, [IntPtr]::Zero)
-          "Large icon handle: $big"
-          if ($big -eq [IntPtr]::Zero) { throw "the window has no large icon, so the taskbar shows Windows' plain icon" }
       - name: Take a picture of the screen (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
