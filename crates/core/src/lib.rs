@@ -1,0 +1,8 @@
+//! The core of Liveperch.
+//!
+//! Every decision lives here: which units may be read and where (`unit`), how a reply is read
+//! (`reading`), what a state means on screen (`state`), when to alert (`alert`), what is kept
+//! (`record`) and what is written out (`export`). See docs/design.ja.md, chapter 12.
+//!
+//! The core never touches the network or the operating system, so all of it can be tested
+//! anywhere. Nothing is here yet: the parts arrive one issue at a time (ROADMAP.md, M1).

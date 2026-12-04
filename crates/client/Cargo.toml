@@ -1,0 +1,10 @@
+[package]
+name = "liveperch-client"
+description = "Talks to the registered units: GET to the places the core allows, and nothing else."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+liveperch-core = { path = "../core" }

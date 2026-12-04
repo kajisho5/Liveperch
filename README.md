@@ -9,12 +9,12 @@
 
 [Design document (Japanese)](docs/design.ja.md) · [Roadmap (Japanese)](ROADMAP.md) · [Screen mock-ups](docs/design/screens/) · [日本語](docs/ja/README.md)
 
-> **Status: design approved, not built yet. There is nothing to download.**
-> The design document, the look and the logo were approved on 2026-12-04. No application code exists in this repository yet.
+> **Status: being built. There is nothing to download.**
+> The design document, the look and the logo were approved on 2026-12-04, and building started the same day. The app opens an empty window and reads nothing yet.
 
 ![Design mock-up of the Liveperch window: a line runs from the unit through a cache gauge to the destination, above a chart of bitrate and cache](docs/design/screens/P2-Filling.png)
 
-<sub>A design mock-up, not a screenshot. The application does not exist yet, and the numbers in the picture are drawn, not measured.</sub>
+<sub>A design mock-up, not a screenshot. The app cannot show this yet, and the numbers in the picture are drawn, not measured.</sub>
 
 ## What it is meant to do
 

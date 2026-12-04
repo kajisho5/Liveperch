@@ -1,0 +1,9 @@
+[package]
+name = "liveperch-core"
+description = "Every decision Liveperch makes: units, readings, states, alerts and records. No network, no OS."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]

@@ -1,0 +1,211 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core tests and window build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cargo.toml and package.json carry the same version
+        run: |
+          cargo_version=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          npm_version=$(jq -r .version package.json)
+          echo "Cargo.toml: $cargo_version, package.json: $npm_version"
+          test "$cargo_version" = "$npm_version"
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests (core, client, fake unit)
+        run: cargo test
+      - name: Lint (core, client, fake unit)
+        run: cargo clippy --all-targets -- -D warnings
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type-check and build the window
+        run: npm run build
+      - name: The typefaces are bundled, not fetched from outside
+        run: |
+          # Every url() in the built CSS must point inside the app (docs/design.ja.md, chapter 9).
+          if grep -ohE 'url\([^)]*\)' dist/assets/*.css | grep -vE '^url\((/assets/|data:)'; then
+            echo "the CSS above points outside the app" && exit 1
+          fi
+          if grep -E '(href|src)="https?://' dist/index.html; then
+            echo "index.html loads something from outside the app" && exit 1
+          fi
+          # And the typefaces are really there.
+          for face in ibm-plex-sans-latin ibm-plex-sans-condensed-latin ibm-plex-sans-jp; do
+            ls dist/assets/$face-*.woff2 > /dev/null || { echo "$face is not bundled" && exit 1; }
+          done
+
+  app:
+    name: Build and open the ${{ matrix.name }} app
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            artifact: liveperch-windows
+            path: target/release/bundle/nsis/*.exe
+          - name: macOS
+            os: macos-latest
+            artifact: liveperch-macos
+            path: target/release/bundle/dmg/*.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests on this system (core, client, fake unit)
+        run: cargo test
+      - name: Lint the app
+        run: cargo clippy -p liveperch -- -D warnings
+      - name: Build
+        run: npx tauri build
+      - name: Start the app (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          ./target/release/liveperch &
+          echo "$!" > app.pid
+          sleep 20
+      - name: Start the app (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Start-Process opens it the way Explorer does (ShellExecute), as a person would.
+          $exe = (Resolve-Path "target/release/liveperch.exe").Path
+          # On this fresh machine, the first window ever opened shows Windows' plain icon in the
+          # taskbar, whatever the app. From the second start on it shows the app's own icon
+          # (tried on 2026-12-04: the first start gave the plain icon, eight later starts the logo).
+          # So start it once, close it, and start it again.
+          $first = Start-Process $exe -PassThru
+          Start-Sleep 12
+          Stop-Process $first.Id
+          Start-Sleep 4
+          $p = Start-Process $exe -PassThru
+          $p.Id | Out-File -Encoding ascii app.pid
+          Start-Sleep 20
+      - name: No command prompt, and one Liveperch window (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # 1. The .exe is a GUI program (PE subsystem 2), so Windows never opens a console for it.
+          #    A console program would be 3.
+          $bytes = [IO.File]::ReadAllBytes("target/release/liveperch.exe")
+          $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+          $subsystem = [BitConverter]::ToUInt16($bytes, $pe + 24 + 68)
+          "PE subsystem: $subsystem"
+          if ($subsystem -ne 2) { throw "liveperch.exe is not a GUI program, so a console window would open" }
+
+          # 2. Which processes have a visible window. Liveperch must have exactly its own window.
+          Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } |
+            Select-Object Id, ProcessName, MainWindowTitle | Format-Table -AutoSize | Out-String -Width 200
+          $app = @(Get-Process liveperch)
+          if ($app.Count -ne 1) { throw "expected one liveperch process, found $($app.Count)" }
+          if ($app[0].MainWindowTitle -ne "Liveperch") { throw "the Liveperch window was not found" }
+      - name: Take a picture of the screen, and check the taskbar shows the logo (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bitmap.Save("$PWD/window-windows.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          # The taskbar (the bottom 48 px) must show the logo: count pixels of the bird's blue
+          # (#6C7BFF). Windows' plain window icon has none. On 2026-12-04 the logo gave 34 such
+          # pixels and the plain icon 0. A wrong icon in the .exe would stop here.
+          $found = 0
+          for ($y = $bounds.Height - 48; $y -lt $bounds.Height; $y++) {
+            for ($x = 0; $x -lt $bounds.Width; $x++) {
+              $c = $bitmap.GetPixel($x, $y)
+              if ([Math]::Abs($c.R - 108) -le 24 -and [Math]::Abs($c.G - 123) -le 24 -and [Math]::Abs($c.B - 255) -le 24) { $found++ }
+            }
+          }
+          "Pixels of the logo's blue in the taskbar: $found"
+          if ($found -lt 10) { throw "the taskbar does not show the Liveperch logo" }
+      - name: Take a picture of the screen (macOS)
+        if: runner.os == 'macOS'
+        run: screencapture -x window-macos.png
+      - name: The app is still running
+        shell: bash
+        run: |
+          pid=$(tr -d '\r\n' < app.pid)
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            tasklist //FI "PID eq $pid" | grep -q liveperch || { echo "the app exited on its own"; exit 1; }
+            taskkill //PID "$pid" //F
+          else
+            kill -0 "$pid" || { echo "the app exited on its own"; exit 1; }
+            kill "$pid"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        # Kept when a check above fails too, so the picture shows what went wrong.
+        if: always()
+        with:
+          name: screen-${{ matrix.artifact }}
+          path: window-*.png
+          if-no-files-found: error
+
+  release:
+    name: Release when the version is new
+    needs: [core, app]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the version
+        id: version
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$version" = "0.0.0" ]; then
+            # 0.0.0 is the version before the first release. Nothing is published.
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          elif git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v8
+        if: steps.version.outputs.new == 'true'
+        with:
+          pattern: liveperch-*
+          path: artifacts
+          merge-multiple: true
+      - name: Publish
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          notes="docs/release-notes/$VERSION.md"
+          test -f "$notes" || { echo "write $notes before releasing $VERSION" && exit 1; }
+          # Versions below 1.0 are published as pre-releases.
+          flag=""
+          case "$VERSION" in 0.*) flag="--prerelease" ;; esac
+          gh release create "v$VERSION" artifacts/* --title "Liveperch $VERSION" --notes-file "$notes" $flag

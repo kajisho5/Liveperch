@@ -2,7 +2,7 @@
 
 Blackmagic の配信用エンコーダー（Web Presenter HD / 4K、Streaming Encoder HD / 4K）の状態を、LAN ごしに読むだけの見張り役。状態、ビットレート、キャッシュの使用率、配信の経過時間を読み、グラフと記録にする。本体の設定は変えない。
 
-設計書、画面の見本、ロゴは承認済み（2026-12-04）。**実装は「GO」が出てから、`ROADMAP.md` の順に始める。**
+設計書、画面の見本、ロゴは承認済み（2026-12-04）。「GO」は 2026-12-04 に出た。**実装は `ROADMAP.md` の順に、1つずつ進める。**
 
 ## 最初に読むもの
 
@@ -30,24 +30,26 @@ Blackmagic の配信用エンコーダー（Web Presenter HD / 4K、Streaming En
 - 日本語の文（画面の文言、説明書、設計書）を書いたり直したりしたら、yomiyasu（https://github.com/nanaism/yomiyasu ）の手順で見直す。意味・条件・言い切りの強さは変えない
 - git のコミットの作者メールは `info@seventh-well.com`
 
-## つくり（予定）
+## つくり
 
 - `crates/core`：本体の登録、返事の読み取り、状態、知らせの決まり、記録、書き出し。OSに依らず、通信なしでテストできる。判断はすべてここ
 - `crates/client`：本体と通信する。中核が許した場所へ `GET` を送り、WebSocket を受けるだけ
 - `crates/fake-unit`：本体のふりをする作り物のサーバー（テスト用。製品には入らない）
-- `src-tauri`：窓。中核と client を呼ぶだけ
+- `src-tauri`：窓。中核と client を呼ぶだけ。窓（JavaScript）には通信の許可を与えない（`capabilities/default.json` と、`tauri.conf.json` の CSP）
 - `src`：窓の中身（React）
 - `docs`：設計書、画面の見本、検証の記録
 - `assets/logo`：ロゴとアプリのアイコン
 
-## 確かめ方（予定。土台のイシューで確定する）
+## 確かめ方
 
-- `cargo test -p liveperch-core`、`cargo clippy -p liveperch-core --all-targets -- -D warnings`
-- `fake-unit` を相手にしたつなぎ込みのテスト（`GET` 以外と、許した場所以外を送っていないことも確かめる）
-- `npm run build`
-- アプリ本体の組み立ては GitHub Actions（Windows・macOS）で行う。実機の確認は人が行い、`docs/verification/` に残す
+- `cargo test`、`cargo clippy --all-targets -- -D warnings`（中核、client、fake-unit の3つ。窓は入らない）
+- `fake-unit` を相手にしたつなぎ込みのテスト（`GET` 以外と、許した場所以外を送っていないことも確かめる。#10 から）
+- `npm run build`（型の検査と、窓の中身の組み立て）
+- 窓：`cargo clippy -p liveperch -- -D warnings`。Linux では Web を表示する OS の部品（`libwebkit2gtk-4.1-dev` など）を入れれば組み立てて開ける（`npx tauri build --no-bundle`）。配る形の組み立ては GitHub Actions（Windows・macOS）で行い、そこで窓を開いて撮影する（`screen-liveperch-*` という名前で残る）
+- 自動確認（`.github/workflows/build.yml`）は、上のすべてに加えて、`Cargo.toml` と `package.json` のバージョンが揃っていること、書体を外から読み込む指定が無いことを確かめる。Windows では、コマンドプロンプトが開かない作り（GUI のプログラム）であることと、タスクバーにロゴが写っていること（撮った画像の色で調べる）も確かめる。自動確認の Windows はまっさらな機械で、最初に開いた窓だけタスクバーが汎用の絵になるため、一度開いて閉じてから確かめる
+- 実機の確認は人が行い、`docs/verification/` に残す
 - 画面を変えたら実際に開いて撮影して確認する
 
 ## リリース
 
-`Cargo.toml` と `package.json` のバージョンを揃えて上げ、`docs/release-notes/<バージョン>.md` を書く。main に入ると、そのバージョンの札（タグ）がまだ無いときだけ自動でリリースされる。メジャーバージョンは自動では上げない。
+`Cargo.toml` と `package.json` のバージョンを揃えて上げ、`docs/release-notes/<バージョン>.md` を書く。main に入ると、そのバージョンの札（タグ）がまだ無いときだけ自動でリリースされる。0.0.0 のあいだはリリースしない。メジャーバージョンは自動では上げない。
