@@ -62,7 +62,7 @@ const en = {
   notWritten: (detail: string) => `Could not write the file: ${detail}`,
   notChecked: "The self-check has not been made yet, so there is nothing to write.",
   // The line on the main screen.
-  lastTime: (at: string) => `Liveperch stopped unexpectedly last time (${at}).`,
+  lastTime: (at: string) => `There is a record of Liveperch stopping unexpectedly (${at}).`,
   look: (n: number) => (n === 1 ? "The self-check found one thing to look at." : `The self-check found ${n} things to look at.`),
 };
 
@@ -107,7 +107,7 @@ const ja: typeof en = {
   written: (path) => `書き出しました：${path}`,
   notWritten: (detail) => `書き出せませんでした：${detail}`,
   notChecked: "自己点検がまだ終わっていないため、書き出すものがありません。",
-  lastTime: (at) => `前回、Liveperch が予期せず止まりました（${at}）。`,
+  lastTime: (at) => `Liveperch が予期せず止まった記録があります（${at}）。`,
   look: (n) => `自己点検で、見てほしい点が${n}つあります。`,
 };
 

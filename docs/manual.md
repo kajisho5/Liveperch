@@ -106,7 +106,7 @@ Both are written only where you choose in the system's Save window.
 
 Each time it starts, Liveperch checks its own files and typefaces (the self-check). "Self-check" at the bottom shows what it found. It checks the typefaces inside the app, the files of registered units and settings, and the records folder. It only says what it found: it fetches nothing and fixes nothing.
 
-When Liveperch stops unexpectedly, it keeps the time, its version, the system and the error text in the `crashes` folder on this PC. It sends them nowhere. Some ways of stopping leave no record, such as a forced quit or a power cut.
+When Liveperch, or a part of it such as reading a unit, stops unexpectedly, it keeps the time, its version, the system and the error text in the `crashes` folder on this PC. It sends them nowhere. Some ways of stopping leave no record, such as a forced quit or a power cut.
 
 When there is a record you have not seen, or the self-check found something to look at, one line says so at the top of the main screen. It shows only when no unit is registered, or every registered unit is read and reports Idle. It never shows while a unit streams.
 

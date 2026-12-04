@@ -129,7 +129,7 @@ function bridge(units, update, shown) {
       await page.screenshot({ path: path.join(outDir, `${shot.id}-${lang}@${scale}x.png`) });
 
       // What must hold, whatever the picture shows.
-      const notice = lang === 'ja' ? /予期せず止まりました|見てほしい点/ : /stopped unexpectedly last time|found one thing|found \d+ things/;
+      const notice = lang === 'ja' ? /止まった記録があります|見てほしい点/ : /stopping unexpectedly|found one thing|found \d+ things/;
       const header = await page.locator('header').innerText();
       if (shot.id === 'p13-waits-while-streaming' && notice.test(header)) errors.push('the notice shows while streaming');
       if (shot.id.startsWith('p13-own') && !notice.test(header)) errors.push('the notice does not show while Idle');
@@ -140,7 +140,7 @@ function bridge(units, update, shown) {
         await page.getByRole('button', { name: w.back, exact: true }).click();
         await page.waitForTimeout(200);
         const after = await page.locator('header').innerText();
-        if (lang === 'en' ? /stopped unexpectedly last time/.test(after) : /予期せず止まりました/.test(after)) errors.push('the notice about the stop stays after it was seen');
+        if (lang === 'en' ? /stopping unexpectedly/.test(after) : /止まった記録があります/.test(after)) errors.push('the notice about the stop stays after it was seen');
       }
       if (errors.length) {
         failed = true;
