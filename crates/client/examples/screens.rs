@@ -10,7 +10,7 @@
 //! cargo run -p liveperch-client --example screens -- <out folder>
 //! ```
 
-use liveperch_client::{watch, Http, Update};
+use liveperch_client::{watch, Http, UnitName, Update};
 use liveperch_core::alert::Thresholds;
 use liveperch_core::monitor::Monitor;
 use liveperch_core::unit::urls_on_this_pc_for_tests;
@@ -146,7 +146,7 @@ async fn main() {
         let records = out.join("records").join(scene.id);
         std::fs::create_dir_all(&records).expect("make the records folder");
         let (out, id) = (out.clone(), scene.id);
-        tokio::spawn(watch(Http::new().expect("http"), urls, monitor, records, move |u| write(&out, id, &u)));
+        tokio::spawn(watch(Http::new().expect("http"), urls, UnitName::new("Main"), monitor, records, move |u| write(&out, id, &u)));
         fakes.push(fake);
     }
     tokio::time::sleep(Duration::from_secs(LENGTH)).await;

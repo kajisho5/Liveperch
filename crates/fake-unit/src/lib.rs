@@ -42,6 +42,9 @@ pub enum Change {
     StopReplying,
     /// Answer again.
     Reply,
+    /// Answer `404 Not Found` to every request, as a device without the REST API might (for the
+    /// units screen, issue #13). How a real unit with software before 3.4 answers is not known.
+    NoRestApi,
 }
 
 /// What the fake unit does, and when, counted from its start.
@@ -71,12 +74,13 @@ pub struct State {
     pub cache: Option<u64>,
     pub duration: Option<u64>,
     pub replying: bool,
+    pub rest_api: bool,
 }
 
 impl State {
     /// Before any change: the examples of the document (Idle, 123456789, 7, 1234).
     fn start() -> State {
-        State { status: "Idle".into(), bitrate: 123_456_789, cache: Some(7), duration: Some(1234), replying: true }
+        State { status: "Idle".into(), bitrate: 123_456_789, cache: Some(7), duration: Some(1234), replying: true, rest_api: true }
     }
 
     fn apply(&mut self, change: &Change) {
@@ -87,6 +91,7 @@ impl State {
             Change::Duration(d) => self.duration = *d,
             Change::StopReplying => self.replying = false,
             Change::Reply => self.replying = true,
+            Change::NoRestApi => self.rest_api = false,
         }
     }
 }
@@ -270,7 +275,7 @@ fn reply(method: &str, path: &str, state: &State) -> (&'static str, String) {
         // A real unit has PUT and other verbs. The fake one never acts on them.
         return ("405 Method Not Allowed", String::new());
     }
-    let Some(place) = path.strip_prefix(API_ROOT) else {
+    let Some(place) = path.strip_prefix(API_ROOT).filter(|_| state.rest_api) else {
         return ("404 Not Found", String::new());
     };
     match place {

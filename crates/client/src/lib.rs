@@ -14,10 +14,12 @@ use liveperch_core::reading;
 use liveperch_core::record::{Line, WallTime, Writer};
 use liveperch_core::screen::NotReadBecause;
 use liveperch_core::state::STALE_AFTER;
+use liveperch_core::trial::{Got, Trial};
 use liveperch_core::unit::{ReadUrl, UnitUrls};
 use serde::Serialize;
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 /// How often a unit is read (docs/design.ja.md chapter 6.2).
@@ -88,7 +90,55 @@ fn fetch_error(e: reqwest::Error) -> FetchError {
     if e.is_timeout() {
         FetchError::NoReply
     } else {
-        FetchError::Connection(e.to_string())
+        // reqwest's own text only says that sending failed; the system's reason (such as
+        // "connection refused") is the innermost source.
+        let mut inner: &dyn std::error::Error = &e;
+        while let Some(source) = inner.source() {
+            inner = source;
+        }
+        FetchError::Connection(inner.to_string())
+    }
+}
+
+/// What one `GET` gave, in the core's words.
+fn got(result: Result<String, FetchError>) -> Got {
+    match result {
+        Ok(body) => Got::Body(body),
+        Err(FetchError::Status(code)) => Got::Status {
+            code,
+            reason: reqwest::StatusCode::from_u16(code).ok().and_then(|s| s.canonical_reason()).map(str::to_owned),
+        },
+        Err(FetchError::Connection(detail)) => Got::NoConnection { detail },
+        Err(FetchError::NoReply) => Got::NoReply,
+    }
+}
+
+/// "Test" on the units screen: `GET /system/product`, then `GET /livestreams/0` if the core
+/// wants it. The core judges each reply.
+pub async fn try_unit(http: &Http, urls: &UnitUrls) -> Trial {
+    let trial = Trial::from_product(got(http.get(&urls.product).await));
+    if !trial.wants_stream() {
+        return trial;
+    }
+    trial.with_stream(got(http.get(&urls.livestream).await))
+}
+
+/// The unit's name as the person wrote it. The units screen can change it while the unit is
+/// read; a record started after that carries the new name.
+#[derive(Debug, Clone, Default)]
+pub struct UnitName(Arc<Mutex<String>>);
+
+impl UnitName {
+    pub fn new(name: &str) -> UnitName {
+        UnitName(Arc::new(Mutex::new(name.to_owned())))
+    }
+
+    pub fn set(&self, name: &str) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = name.to_owned();
+    }
+
+    fn get(&self) -> String {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 }
 
@@ -107,7 +157,7 @@ pub struct Update {
 ///
 /// `/system/product` is read once at the start and once each time the unit is read again after
 /// a time not read. Record files go in `records`.
-pub async fn watch(http: Http, urls: UnitUrls, mut monitor: Monitor, records: PathBuf, mut on_update: impl FnMut(Update)) {
+pub async fn watch(http: Http, urls: UnitUrls, name: UnitName, mut monitor: Monitor, records: PathBuf, mut on_update: impl FnMut(Update)) {
     let mut ticks = tokio::time::interval(READ_EVERY);
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut writer: Option<Writer> = None;
@@ -117,6 +167,7 @@ pub async fn watch(http: Http, urls: UnitUrls, mut monitor: Monitor, records: Pa
 
     loop {
         ticks.tick().await;
+        monitor.rename(&name.get());
         if product_wanted {
             // Asked once per connection, whatever the answer: the document says a unit may answer
             // 501 here. Without an answer the product stays unknown, and the window says so.

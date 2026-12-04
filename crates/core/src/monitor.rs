@@ -85,6 +85,12 @@ impl Monitor {
         }
     }
 
+    /// The person renamed the unit. A record started from now on carries the new name; one
+    /// already started keeps the name it started with.
+    pub fn rename(&mut self, name: &str) {
+        self.name = name.to_owned();
+    }
+
     /// The reply to `GET /system/product`.
     pub fn product(&mut self, product: Product) {
         self.product = Some(product);

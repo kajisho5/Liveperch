@@ -7,7 +7,7 @@
 //! The fake unit listens on 127.0.0.1, which only these tests may read (the core's feature
 //! `test-on-this-pc`; asked in issue #11).
 
-use liveperch_client::{watch, Http, Update};
+use liveperch_client::{watch, Http, UnitName, Update};
 use liveperch_core::alert::Thresholds;
 use liveperch_core::monitor::Monitor;
 use liveperch_core::record::{self, Event, Line};
@@ -35,7 +35,7 @@ async fn run(fake: &FakeUnit, records: &Path, how_long: Duration) -> Vec<Update>
     let updates = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&updates);
     let monitor = Monitor::new("Main", "fake unit", Thresholds::default());
-    let watching = watch(Http::new().unwrap(), urls_on_this_pc_for_tests(fake.address().port()), monitor, records.to_path_buf(), move |u| {
+    let watching = watch(Http::new().unwrap(), urls_on_this_pc_for_tests(fake.address().port()), UnitName::new("Main"), monitor, records.to_path_buf(), move |u| {
         sink.lock().unwrap().push(u)
     });
     // The watch runs until it is dropped.
@@ -115,4 +115,62 @@ async fn one_unit_not_replying_does_not_stop_another() {
     let read = fine_updates.iter().filter(|u| u.snapshot.numbers.is_some()).count();
     assert!(read >= 4, "the other unit was read only {read} times");
     std::fs::remove_dir_all(&records).unwrap();
+}
+
+mod trying {
+    use super::*;
+    use liveperch_client::try_unit;
+    use liveperch_core::trial::{Reach, RestApi, Stream};
+
+    fn urls(fake: &FakeUnit) -> liveperch_core::unit::UnitUrls {
+        urls_on_this_pc_for_tests(fake.address().port())
+    }
+
+    #[tokio::test]
+    async fn a_unit_that_answers_is_read_and_only_two_places_are_asked() {
+        let fake = FakeUnit::start(streaming()).unwrap();
+        let t = try_unit(&Http::new().unwrap(), &urls(&fake)).await;
+        assert_eq!(t.reach, Reach::Reached);
+        assert!(matches!(&t.rest_api, RestApi::Answered { product } if product.product_name.as_deref() == Some("Blackmagic Streaming Encoder HD")));
+        assert_eq!(t.stream, Stream::Read { status: "Streaming".into() });
+        assert!(t.can_read);
+        let asked: Vec<_> = fake.requests().into_iter().map(|r| (r.method, r.path)).collect();
+        assert_eq!(
+            asked,
+            vec![
+                ("GET".to_owned(), "/control/api/v1/system/product".to_owned()),
+                ("GET".to_owned(), "/control/api/v1/livestreams/0".to_owned()),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn without_the_rest_api_the_stream_state_is_not_asked() {
+        let fake = FakeUnit::start(streaming().at(ms(0), Change::NoRestApi)).unwrap();
+        let t = try_unit(&Http::new().unwrap(), &urls(&fake)).await;
+        assert_eq!(t.reach, Reach::Reached);
+        assert_eq!(t.rest_api, RestApi::Status { code: 404, reason: Some("Not Found".into()) });
+        assert_eq!(t.stream, Stream::NotTried);
+        assert_eq!(fake.requests().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_closed_port_is_not_reached_and_says_why() {
+        // A port that was just free: nothing listens there.
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let t = try_unit(&Http::new().unwrap(), &urls_on_this_pc_for_tests(port)).await;
+        match &t.reach {
+            Reach::NoConnection { detail } => assert!(!detail.is_empty() && !detail.contains("error sending request"), "{detail}"),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(t.rest_api, RestApi::NotTried);
+    }
+
+    #[tokio::test]
+    async fn no_reply_within_three_seconds() {
+        let fake = FakeUnit::start(streaming().at(ms(0), Change::StopReplying)).unwrap();
+        let t = try_unit(&Http::new().unwrap(), &urls(&fake)).await;
+        assert_eq!(t.reach, Reach::NoReply);
+        assert_eq!(t.rest_api, RestApi::NotTried);
+    }
 }

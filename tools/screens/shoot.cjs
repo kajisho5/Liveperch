@@ -43,11 +43,16 @@ function bridge(units, update) {
   const scenes = fs.readdirSync(scenesDir).filter((f) => f.endsWith('.json')).sort();
   for (const file of scenes) {
     const id = path.basename(file, '.json');
-    const update = { index: 0, ...JSON.parse(fs.readFileSync(path.join(scenesDir, file), 'utf8')) };
+    const update = { id: 1, ...JSON.parse(fs.readFileSync(path.join(scenesDir, file), 'utf8')) };
     for (const lang of ['en', 'ja']) {
       const n = names[lang];
       const worst = id === 'worst';
-      const units = [{ name: worst ? n.longName : n.main, address: update.snapshot.address, destination_note: worst ? n.longNote : n.note }];
+      const units = {
+        units: [{ id: 1, name: worst ? n.longName : n.main, address: update.snapshot.address, destination_note: worst ? n.longNote : n.note }],
+        max: 4,
+        full: false,
+        can_change: true,
+      };
       const context = await browser.newContext({
         viewport: { width: 1200, height: 760 },
         deviceScaleFactor: scale,

@@ -91,15 +91,67 @@ export interface Snapshot {
 
 /** The event `unit-update`. */
 export interface UnitUpdate {
-  index: number;
+  /** The unit's id in `UnitsShown`. */
+  id: number;
   snapshot: Snapshot;
   reading_problem: string | null;
   record_problem: string | null;
 }
 
-/** The command `units`. */
+/** One registered unit (src-tauri/src/main.rs). */
 export interface UnitShown {
+  id: number;
   name: string;
   address: string;
   destination_note: string;
+}
+
+/** The command `units`. */
+export interface UnitsShown {
+  units: UnitShown[];
+  max: number;
+  full: boolean;
+  /** False when the file of units could not be read at the start. */
+  can_change: boolean;
+}
+
+export type AddressRefusal = "empty" | "name" | "not_an_address" | "outside_lan" | "ipv6_link_local" | "ipv4_as_ipv6";
+export type RegisterRefusal = "full" | "same_address";
+
+/** Why `add_unit`, `change_unit`, `remove_unit` or `test_unit` did nothing. */
+export type Refused =
+  | { kind: "address"; refusal: AddressRefusal }
+  | { kind: "register"; refusal: RegisterRefusal }
+  | { kind: "file_not_read" }
+  | { kind: "not_saved"; detail: string }
+  | { kind: "gone" };
+
+/** "Test" (crates/core/src/trial.rs). */
+export type Reach = { kind: "reached" } | { kind: "no_connection"; detail: string } | { kind: "no_reply" };
+
+export interface ProductShown {
+  product_name: string | null;
+  software_version: string | null;
+}
+
+export type RestApi =
+  | { kind: "not_tried" }
+  | { kind: "answered"; product: ProductShown }
+  | { kind: "answered_without_product" }
+  | { kind: "status"; code: number; reason: string | null }
+  | { kind: "not_readable"; detail: string };
+
+export type Stream =
+  | { kind: "not_tried" }
+  | { kind: "read"; status: string }
+  | { kind: "status"; code: number; reason: string | null }
+  | { kind: "not_readable"; detail: string }
+  | { kind: "no_connection"; detail: string }
+  | { kind: "no_reply" };
+
+export interface Trial {
+  reach: Reach;
+  rest_api: RestApi;
+  stream: Stream;
+  can_read: boolean;
 }
