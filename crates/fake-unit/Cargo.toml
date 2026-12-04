@@ -1,0 +1,10 @@
+[package]
+name = "liveperch-fake-unit"
+description = "A made-up unit for tests. It answers like the official documents say a unit does. Never shipped."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]

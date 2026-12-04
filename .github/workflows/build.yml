@@ -1,0 +1,161 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core tests and window build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cargo.toml and package.json carry the same version
+        run: |
+          cargo_version=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          npm_version=$(jq -r .version package.json)
+          echo "Cargo.toml: $cargo_version, package.json: $npm_version"
+          test "$cargo_version" = "$npm_version"
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests (core, client, fake unit)
+        run: cargo test
+      - name: Lint (core, client, fake unit)
+        run: cargo clippy --all-targets -- -D warnings
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type-check and build the window
+        run: npm run build
+      - name: The typefaces are bundled, not fetched from outside
+        run: |
+          # Every url() in the built CSS must point inside the app (docs/design.ja.md, chapter 9).
+          if grep -ohE 'url\([^)]*\)' dist/assets/*.css | grep -vE '^url\((/assets/|data:)'; then
+            echo "the CSS above points outside the app" && exit 1
+          fi
+          if grep -E '(href|src)="https?://' dist/index.html; then
+            echo "index.html loads something from outside the app" && exit 1
+          fi
+          # And the typefaces are really there.
+          for face in ibm-plex-sans-latin ibm-plex-sans-condensed-latin ibm-plex-sans-jp; do
+            ls dist/assets/$face-*.woff2 > /dev/null || { echo "$face is not bundled" && exit 1; }
+          done
+
+  app:
+    name: Build and open the ${{ matrix.name }} app
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            artifact: liveperch-windows
+            path: target/release/bundle/nsis/*.exe
+          - name: macOS
+            os: macos-latest
+            artifact: liveperch-macos
+            path: target/release/bundle/dmg/*.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests on this system (core, client, fake unit)
+        run: cargo test
+      - name: Lint the app
+        run: cargo clippy -p liveperch -- -D warnings
+      - name: Build
+        run: npx tauri build
+      - name: Start the app
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            ./target/release/liveperch.exe &
+          else
+            ./target/release/liveperch &
+          fi
+          echo "$!" > app.pid
+          sleep 20
+      - name: Take a picture of the screen (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bitmap.Save("$PWD/window-windows.png", [System.Drawing.Imaging.ImageFormat]::Png)
+      - name: Take a picture of the screen (macOS)
+        if: runner.os == 'macOS'
+        run: screencapture -x window-macos.png
+      - name: The app is still running
+        shell: bash
+        run: |
+          pid=$(cat app.pid)
+          kill -0 "$pid" || { echo "the app exited on its own"; exit 1; }
+          kill "$pid"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screen-${{ matrix.artifact }}
+          path: window-*.png
+          if-no-files-found: error
+
+  release:
+    name: Release when the version is new
+    needs: [core, app]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the version
+        id: version
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$version" = "0.0.0" ]; then
+            # 0.0.0 is the version before the first release. Nothing is published.
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          elif git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v8
+        if: steps.version.outputs.new == 'true'
+        with:
+          pattern: liveperch-*
+          path: artifacts
+          merge-multiple: true
+      - name: Publish
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          notes="docs/release-notes/$VERSION.md"
+          test -f "$notes" || { echo "write $notes before releasing $VERSION" && exit 1; }
+          # Versions below 1.0 are published as pre-releases.
+          flag=""
+          case "$VERSION" in 0.*) flag="--prerelease" ;; esac
+          gh release create "v$VERSION" artifacts/* --title "Liveperch $VERSION" --notes-file "$notes" $flag
