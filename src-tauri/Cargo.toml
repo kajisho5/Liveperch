@@ -13,9 +13,13 @@ tauri-build.workspace = true
 liveperch-client = { path = "../crates/client" }
 liveperch-core = { path = "../crates/core" }
 serde.workspace = true
+# Liveperch's own version against the newest release (issue #19).
+semver.workspace = true
 # The tray mark (issue #14): off until the person turns it on.
 tauri = { workspace = true, features = ["tray-icon", "image-png"] }
 tauri-plugin-dialog.workspace = true
+# The once-a-minute look at whether Liveperch may ask GitHub (issue #19), on Tauri's own runtime.
+tokio = { workspace = true, features = ["time"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg.workspace = true

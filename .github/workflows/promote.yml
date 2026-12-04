@@ -1,0 +1,55 @@
+name: promote
+
+# Makes a release the "latest" 3 days after it was published, so that Liveperch starts telling
+# the people who allowed it about the release. Until then it stays a pre-release, which Liveperch
+# never tells about (GitHub's /releases/latest skips pre-releases). Three days leave time to stop a
+# release that turns out to be bad: delete it, or edit it, before it is promoted. The same as
+# kajisho5/Livecanary's promote.yml. See docs/design.ja.md 14.10 and 14.11.
+
+on:
+  schedule:
+    # Every day at 12:43 in Japan (03:43 UTC).
+    - cron: "43 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    name: Make a release the latest after 3 days
+    runs-on: ubuntu-latest
+    steps:
+      - name: Promote the newest pre-release once it is 3 days old
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          releases=$(gh api "repos/$REPO/releases?per_page=100")
+          # The version that is the latest now, if there is one.
+          current=$(gh api "repos/$REPO/releases/latest" --jq '.tag_name' 2>/dev/null || true)
+          echo "latest now: ${current:-none}"
+          cutoff=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          # The newest pre-release that is not a draft and has a plain version (no "-beta").
+          # An older pre-release is never promoted: a newer one replaced it, often because it
+          # was found wrong. The newest one waits until it is 3 days old.
+          newest=$(echo "$releases" | jq -c '
+            [ .[] | select(.prerelease and (.draft | not))
+                  | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) ]
+            | sort_by(.tag_name | ltrimstr("v") | split(".") | map(tonumber)) | last // empty')
+          if [ -z "$newest" ]; then
+            echo "nothing to promote"; exit 0
+          fi
+          candidate=$(echo "$newest" | jq -r '.tag_name')
+          if [ "$(echo "$newest" | jq -r --arg cutoff "$cutoff" '.published_at <= $cutoff')" != "true" ]; then
+            echo "$candidate is not 3 days old yet"; exit 0
+          fi
+          if [ -n "$current" ]; then
+            newer=$(printf '%s\n%s\n' "${current#v}" "${candidate#v}" | sort -V | tail -n1)
+            if [ "$newer" != "${candidate#v}" ] || [ "$current" = "$candidate" ]; then
+              echo "$candidate is not newer than $current"; exit 0
+            fi
+          fi
+          id=$(echo "$releases" | jq -r --arg tag "$candidate" '.[] | select(.tag_name == $tag) | .id')
+          echo "promoting $candidate (release $id)"
+          gh api -X PATCH "repos/$REPO/releases/$id" -F prerelease=false -f make_latest=true --jq '"\(.tag_name): prerelease=\(.prerelease)"'

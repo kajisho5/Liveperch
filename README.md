@@ -31,7 +31,7 @@
 
 - **Change the unit.** It does not start or stop a stream and does not change settings. It only sends read requests.
 - **Read the stream key.** It never asks the unit for its platform settings, which is where the key is.
-- **Talk to anything else.** Only the units you register, by IP address, inside your LAN. No usage data, no cloud.
+- **Talk to anything else.** Only the units you register, by IP address, inside your LAN. No usage data, no cloud. The one exception is looking for a new version, only if you turn it on: at most once a day, and only when no unit is streaming, Liveperch asks GitHub one question. It downloads nothing ([manual](docs/manual.md#new-versions)).
 - **Guess.** A value is either read or not read. A unit that cannot be read is never shown as fine.
 - **Overstate a number.** Blackmagic's documents do not define whether the reported bitrate is what the encoder made or what left for the line. Liveperch says so on screen and in the report, and reads bitrate together with the cache.
 

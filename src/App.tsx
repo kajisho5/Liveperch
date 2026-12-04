@@ -16,6 +16,8 @@ import symbol from "../assets/logo/symbol-white.svg";
 import { About } from "./About";
 import { aboutWords } from "./aboutText";
 import { Check, missingFaces } from "./Check";
+import { Update } from "./Update";
+import { updateWords } from "./updateText";
 import { checkWords, when } from "./checkText";
 import { Graph } from "./parts/Graph";
 import { MarkShape, toneColour } from "./parts/Marks";
@@ -26,7 +28,7 @@ import { Record } from "./Record";
 import { recordWords } from "./recordText";
 import { noticesWords } from "./noticesText";
 import { chime, wakeSoundOnClick } from "./sound";
-import type { CheckShown, Level, Snapshot, UnitShown, UnitsShown, UnitUpdate } from "./types";
+import type { CheckShown, Level, Snapshot, UnitShown, UnitsShown, UnitUpdate, UpdateShown } from "./types";
 import { Units, type Tested } from "./Units";
 import { unitsWords } from "./unitsText";
 
@@ -74,6 +76,24 @@ function useSelfCheck() {
   return { shown, faces, reload };
 }
 
+/** What Liveperch knows about new versions (issue #19), as the app sends it. */
+function useUpdates() {
+  const [shown, setShown] = useState<UpdateShown | null>(null);
+  useEffect(() => {
+    const load = () => {
+      invoke<UpdateShown>("update_shown")
+        .then(setShown)
+        .catch(() => setShown(null));
+    };
+    load();
+    const off = listen("update-changed", load);
+    return () => {
+      void off.then((f) => f());
+    };
+  }, []);
+  return { shown, setShown };
+}
+
 /** Plays what the app sends. True while a sound could not play because the system held it back. */
 function useChime() {
   const [held, setHeld] = useState(false);
@@ -97,7 +117,8 @@ export function App() {
   const { units, problems, latest, reload } = useUnits();
   const soundHeld = useChime();
   const self = useSelfCheck();
-  const [view, setView] = useState<"main" | "units" | "notices" | "record" | "about" | "check">("main");
+  const updates = useUpdates();
+  const [view, setView] = useState<"main" | "units" | "notices" | "record" | "about" | "check" | "update">("main");
   const [tested, setTested] = useState<Map<number, Tested>>(new Map());
   const w = words(lang);
   // Only one unit is shown: there is no approved screen for several (issue #12).
@@ -105,13 +126,16 @@ export function App() {
   const update = unit ? latest.get(unit.id) : undefined;
   // Liveperch's notice about itself waits while any unit is streaming or not read (14.3).
   const quiet = units !== null && units.every((u) => latest.get(u.id)?.snapshot.read_idle === true);
+  // One line beside the name at most: Liveperch's notice about itself first, then new versions.
+  const own = self.shown && ownNoticeText(self.shown, self.faces);
   return (
     <main className="flex h-full min-h-[700px] min-w-[1100px] flex-col px-7 pt-[18px] pb-[24px]">
       <header className="flex h-[44px] items-center justify-between">
         <div className="flex items-center gap-3">
           <img src={symbol} alt="" width={26} height={26} />
           <h1 className="m-0 text-[15px] font-semibold leading-none">Liveperch</h1>
-          {view === "main" && quiet && self.shown && <OwnNotice shown={self.shown} faces={self.faces} onOpen={() => setView("check")} />}
+          {view === "main" && quiet && own && <OwnNotice text={own} onOpen={() => setView("check")} />}
+          {view === "main" && quiet && !own && updates.shown && <UpdateLine shown={updates.shown} onOpen={() => setView("update")} />}
         </div>
         {view === "main" && update && (
           <div className="flex items-center gap-[18px]">
@@ -131,7 +155,9 @@ export function App() {
       {view === "record" && unit ? (
         <Record lang={lang} unitId={unit.id} now={update && <Clock snap={update.snapshot} />} onBack={() => setView("main")} />
       ) : view === "about" ? (
-        <About lang={lang} onBack={() => setView("main")} />
+        <About lang={lang} onUpdates={() => setView("update")} onBack={() => setView("main")} />
+      ) : view === "update" && updates.shown ? (
+        <Update lang={lang} shown={updates.shown} onShown={updates.setShown} onBack={() => setView("main")} />
       ) : view === "check" && self.shown ? (
         <Check
           lang={lang}
@@ -214,12 +240,15 @@ export function App() {
 /** Liveperch's notice about itself, beside the name: it stopped unexpectedly since the person
  * last looked, or the self-check found something. Amber "look at this" only, never red: red is
  * kept for the stream. */
-function OwnNotice({ shown, faces, onOpen }: { shown: CheckShown; faces: string[]; onOpen: () => void }) {
+function ownNoticeText(shown: CheckShown, faces: string[]): string | null {
   const w = checkWords(lang);
   const troubles = shown.check_troubles + (faces.length > 0 ? 1 : 0);
   const newest = shown.crashes.records[0];
-  const text = shown.crashes.unseen > 0 && newest ? w.lastTime(when(newest.at, lang)) : troubles > 0 ? w.look(troubles) : null;
-  if (text === null) return null;
+  return shown.crashes.unseen > 0 && newest ? w.lastTime(when(newest.at, lang)) : troubles > 0 ? w.look(troubles) : null;
+}
+
+function OwnNotice({ text, onOpen }: { text: string; onOpen: () => void }) {
+  const w = checkWords(lang);
   return (
     <div className="ml-[22px] flex items-center gap-[10px]">
       <svg width={20} height={20} className="shrink-0" aria-hidden>
@@ -228,6 +257,23 @@ function OwnNotice({ shown, faces, onOpen }: { shown: CheckShown; faces: string[
       <p className="m-0 text-[14px] leading-[20px]">{text}</p>
       <button type="button" className="ml-[4px] h-[44px] rounded-full border border-edge px-[18px] text-[14px] font-semibold text-ink hover:bg-raised" onClick={onOpen}>
         {w.open}
+      </button>
+    </div>
+  );
+}
+
+/** New versions, beside the name (issue #19; 14.11): a newer version, or the person has not
+ * chosen yet whether Liveperch may ask. No colour and no mark: a new version is not a fault. */
+function UpdateLine({ shown, onOpen }: { shown: UpdateShown; onOpen: () => void }) {
+  const w = updateWords(lang);
+  const o = shown.outcome;
+  const text = o.kind === "newer" ? w.lineNewer(o.release.version) : shown.consent === "not_asked" ? w.lineAsk : null;
+  if (text === null) return null;
+  return (
+    <div className="ml-[22px] flex items-center gap-[10px]">
+      <p className="m-0 text-[14px] leading-[20px]">{text}</p>
+      <button type="button" className="ml-[4px] h-[44px] rounded-full border border-edge px-[18px] text-[14px] font-semibold text-ink hover:bg-raised" onClick={onOpen}>
+        {o.kind === "newer" ? w.see : w.open}
       </button>
     </div>
   );

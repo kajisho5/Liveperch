@@ -174,6 +174,8 @@ pub enum Outcome {
     /// the person to read the release notes first.
     Newer { release: Release, major: bool },
     NonePublished,
+    /// GitHub's limit of questions from this IP address had been reached: no answer.
+    Limited,
     Failed { why: String },
 }
 
@@ -183,7 +185,8 @@ pub fn outcome(last: Option<&Looked>, current: &Version) -> Outcome {
     let Some(last) = last else { return Outcome::NotYet };
     match &last.found {
         Found::NonePublished => Outcome::NonePublished,
-        Found::Failed { why } | Found::Limited { why } => Outcome::Failed { why: why.clone() },
+        Found::Limited { .. } => Outcome::Limited,
+        Found::Failed { why } => Outcome::Failed { why: why.clone() },
         Found::Latest { release } => match Version::parse(&release.version) {
             Err(e) => Outcome::Failed { why: format!("the kept version {:?} could not be read: {e}", release.version) },
             Ok(latest) => match offer(current, &latest) {
@@ -266,7 +269,7 @@ mod tests {
         let none = Looked { at: WallTime(0), found: Found::NonePublished };
         assert_eq!(outcome(Some(&none), &v("0.2.0")), Outcome::NonePublished);
         let limited = Looked { at: WallTime(0), found: Found::Limited { why: "limit".into() } };
-        assert_eq!(outcome(Some(&limited), &v("0.2.0")), Outcome::Failed { why: "limit".into() });
+        assert_eq!(outcome(Some(&limited), &v("0.2.0")), Outcome::Limited);
         let major = Looked { at: WallTime(0), found: Found::Latest { release: Release { version: "1.0.0".into(), ..release } } };
         assert!(matches!(outcome(Some(&major), &v("0.9.0")), Outcome::Newer { major: true, .. }));
     }

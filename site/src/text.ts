@@ -85,7 +85,7 @@ export const words: Record<Lang, Words> = {
         ["Read only", "It sends the unit only read requests (GET)"],
         ["No stream key", "It never reads the place that holds the stream key, and never connects to TCP 9977, which sends the key as soon as anything connects"],
         ["LAN only", "It talks only to the units you registered. It does not search for units"],
-        ["Nothing sent out", "No usage data, no update checks"],
+        ["Nothing sent out", "No usage data. Looking for a new version is off until you turn it on, and asks GitHub once a day at most"],
       ],
     },
     lan: {
@@ -159,7 +159,7 @@ export const words: Record<Lang, Words> = {
         ["読むだけ", "本体へ送るのは読み取りの要求（GET）だけです"],
         ["配信キーに触れない", "配信キーが入っている場所は読みません。つないだだけで配信キーが届く TCP 9977 にも、つなぎません"],
         ["LAN の中だけ", "通信するのは、登録した本体だけです。本体を自動で探しません"],
-        ["外へ送らない", "利用状況の送信も、新しいバージョンの確認もしません"],
+        ["外へ送らない", "利用状況は送りません。新しいバージョンの確認は、入にするまで行いません。入にしても、GitHub への問い合わせは1日1回までです"],
       ],
     },
     lan: {

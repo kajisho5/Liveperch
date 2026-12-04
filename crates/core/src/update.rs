@@ -8,8 +8,11 @@
 
 use crate::reading::UnitStatus;
 use crate::record::WallTime;
+use crate::release::Looked;
+use crate::store::{self, Loaded, Unreadable};
 use semver::Version;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 /// The least time between two looks on Liveperch's own, in milliseconds (24 hours).
 pub const LOOK_EVERY_MS: u64 = 24 * 60 * 60 * 1000;
@@ -131,6 +134,62 @@ pub fn offer(current: &Version, latest: &Version) -> Offer {
     }
 }
 
+/// The file, `updates.json` in Liveperch's own folder, that keeps the person's choice and the
+/// last question. Kept apart from `settings.json`, so that an older Liveperch still reads its
+/// settings.
+pub const FILE_NAME: &str = "updates.json";
+/// The version of the file's shape. A file with any other number is not read.
+pub const FILE_FORMAT: u32 = 1;
+
+/// The person's choice, and the last question to GitHub.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Updates {
+    pub consent: Consent,
+    pub last: Option<Looked>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpdatesFile {
+    format: u32,
+    consent: Consent,
+    last: Option<Looked>,
+}
+
+fn read(text: &str) -> Result<Updates, Unreadable> {
+    #[derive(Deserialize)]
+    struct FormatOnly {
+        format: u32,
+    }
+    let format = serde_json::from_str::<FormatOnly>(text).map_err(|e| Unreadable::Bad(format!("the file of updates is not in a shape Liveperch knows: {e}")))?.format;
+    if format > FILE_FORMAT {
+        return Err(Unreadable::Newer(format));
+    }
+    if format != FILE_FORMAT {
+        return Err(Unreadable::Bad(format!("the file of updates has format {format}; this version reads format {FILE_FORMAT}")));
+    }
+    let file: UpdatesFile = serde_json::from_str(text).map_err(|e| Unreadable::Bad(format!("the file of updates is not in a shape Liveperch knows: {e}")))?;
+    Ok(Updates { consent: file.consent, last: file.last })
+}
+
+/// Reads the file. A missing file gives no value: the app then starts from [`Updates::default`]
+/// (not asked, never looked). A file that cannot
+/// be read is set aside and the last good copy is used (`store`); `state` says what happened.
+pub fn load(path: &Path) -> Loaded<Updates> {
+    store::load(path, read)
+}
+
+pub fn to_json(updates: &Updates) -> String {
+    let file = UpdatesFile { format: FILE_FORMAT, consent: updates.consent, last: updates.last.clone() };
+    serde_json::to_string_pretty(&file).expect("the file of updates is plain values")
+}
+
+/// Saves the file: written next to it first, then moved over it. The file it replaces is kept as
+/// the copy (`store`).
+pub fn save(path: &Path, updates: &Updates) -> Result<(), String> {
+    store::save(path, &to_json(updates), read)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +254,23 @@ mod tests {
         for word in ["Connecting", "Flushing", "Interrupted"] {
             assert_eq!(on_air(&[Some(&UnitStatus::from_word(word))]), OnAir::Yes, "{word}");
         }
+    }
+
+    #[test]
+    fn the_file_keeps_the_choice_and_the_last_question() {
+        use crate::release::Found;
+        let dir = std::env::temp_dir().join(format!("liveperch-updates-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(FILE_NAME);
+        let start = load(&path);
+        assert_eq!((start.value, start.state), (None, store::FileState::Missing), "no file: the app starts from the default");
+        assert_eq!(Updates::default(), Updates { consent: Consent::NotAsked, last: None });
+        let updates = Updates { consent: Consent::Allowed, last: Some(Looked { at: NOW, found: Found::NonePublished }) };
+        save(&path, &updates).unwrap();
+        assert_eq!(load(&path).value, Some(updates));
+        assert!(read(r#"{"format":2,"consent":"allowed","last":null}"#).is_err_and(|e| matches!(e, Unreadable::Newer(2))));
+        assert!(read(r#"{"format":1,"consent":"maybe","last":null}"#).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
