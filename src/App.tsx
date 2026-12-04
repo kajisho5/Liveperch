@@ -98,7 +98,7 @@ function Watching({ unit, snap, recordProblem }: { unit: UnitShown; snap: Snapsh
           {t.head}
         </h2>
         <p className="m-0 mt-[4px] truncate text-[14px] leading-[20px] text-mute">{t.sub}</p>
-        {recordProblem && <p className="m-0 mt-[2px] truncate text-[14px] leading-[20px] text-amber">{recordProblem}</p>}
+        {recordProblem && <p className="m-0 mt-[2px] truncate text-[14px] leading-[20px] text-amber">{w.recordProblem + recordProblem}</p>}
       </section>
       <div className="mt-[17px]">
         <Road

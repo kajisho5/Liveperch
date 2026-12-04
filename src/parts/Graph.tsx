@@ -2,7 +2,7 @@
 // (docs/design.ja.md chapter 10.2). Drawn with our own SVG, no chart library (issue #12).
 // The core cut the readings into unbroken runs: a time not read stays empty, never joined.
 import { useLayoutEffect, useRef, useState } from "react";
-import type { Graph as GraphState, GraphPoint } from "../types";
+import type { Graph as GraphState, GraphMark, GraphPoint } from "../types";
 import { clockMinutes } from "../text";
 import { GraphMarkShape, toneColour } from "./Marks";
 
@@ -105,8 +105,8 @@ export function Graph({ graph, notRead }: Props) {
           <Run key={run[0].t} run={run} xOf={xOf} bitY={bitY} cacheY={cacheY} />
         ))}
 
-        {graph.marks.map((m) => (
-          <GraphMarkShape key={m.t} level={m.level} cx={xOf(m.t)} cy={MARK_Y} />
+        {spread(graph.marks.map((m) => ({ ...m, x: xOf(m.t) }))).map((m) => (
+          <GraphMarkShape key={m.t} level={m.level} cx={m.x} cy={MARK_Y} />
         ))}
 
         <g fill="var(--color-mute)" fontSize={12}>
@@ -148,16 +148,18 @@ function Run({
   const lone = run.length === 1 && run[0].cache !== null ? run[0] : null;
   return (
     <g>
-      {segments
-        .filter((s) => s.b.tone !== "plain")
-        .map(({ a, b }) => (
-          <polygon
-            key={`f${b.t}`}
-            points={`${xOf(a.t)},${cacheY(a.cache!)} ${xOf(b.t)},${cacheY(b.cache!)} ${xOf(b.t)},${cacheY(0)} ${xOf(a.t)},${cacheY(0)}`}
-            fill={toneColour[b.tone]}
-            fillOpacity={0.35}
-          />
-        ))}
+      {areas(segments).map((area) => (
+        <polygon
+          key={`f${area.points[0].t}`}
+          points={[
+            ...area.points.map((p) => `${xOf(p.t)},${cacheY(p.cache!)}`),
+            `${xOf(area.points[area.points.length - 1].t)},${cacheY(0)}`,
+            `${xOf(area.points[0].t)},${cacheY(0)}`,
+          ].join(" ")}
+          fill={toneColour[area.tone]}
+          fillOpacity={0.35}
+        />
+      ))}
       {segments.map(({ a, b }) => (
         <line
           key={`c${b.t}`}
@@ -178,4 +180,28 @@ function Run({
       )}
     </g>
   );
+}
+
+/** Neighbouring segments of one colour, as one area under the cache line (no seams between). */
+function areas(segments: { a: GraphPoint; b: GraphPoint }[]): { tone: GraphPoint["tone"]; points: GraphPoint[] }[] {
+  const out: { tone: GraphPoint["tone"]; points: GraphPoint[] }[] = [];
+  for (const { a, b } of segments) {
+    if (b.tone === "plain") continue;
+    const last = out[out.length - 1];
+    if (last && last.tone === b.tone && last.points[last.points.length - 1] === a) last.points.push(b);
+    else out.push({ tone: b.tone, points: [a, b] });
+  }
+  return out;
+}
+
+/** Marks closer than a mark's width would overlap: the higher one stands for both. */
+export function spread<T extends { x: number; level: GraphMark["level"] }>(marks: T[], gap = 18): T[] {
+  const out: T[] = [];
+  for (const m of marks) {
+    const last = out[out.length - 1];
+    if (last && m.x - last.x < gap) {
+      if (m.level === "right_now" && last.level !== "right_now") out[out.length - 1] = m;
+    } else out.push(m);
+  }
+  return out;
 }

@@ -48,7 +48,7 @@ Blackmagic の配信用エンコーダー（Web Presenter HD / 4K、Streaming En
 - 窓：`cargo clippy -p liveperch -- -D warnings`。Linux では Web を表示する OS の部品（`libwebkit2gtk-4.1-dev` など）を入れれば組み立てて開ける（`npx tauri build --no-bundle`）。配る形の組み立ては GitHub Actions（Windows・macOS）で行い、そこで窓を開いて撮影する（`screen-liveperch-*` という名前で残る）
 - 自動確認（`.github/workflows/build.yml`）は、上のすべてに加えて、`Cargo.toml` と `package.json` のバージョンが揃っていること、書体を外から読み込む指定が無いこと、`fake-unit` と、テストのときだけ入る切り替え（`test-on-this-pc`）が窓に入っていないこと（つながりの一覧と、組み立てた実行ファイルの中身で調べる）を確かめる。Windows では、コマンドプロンプトが開かない作り（GUI のプログラム）であることと、タスクバーにロゴが写っていること（撮った画像の色で調べる）も確かめる。自動確認の Windows はまっさらな機械で、最初に開いた窓だけタスクバーが汎用の絵になるため、一度開いて閉じてから確かめる
 - 実機の確認は人が行い、`docs/verification/` に残す
-- 画面を変えたら実際に開いて撮影して確認する
+- 画面を変えたら実際に開いて撮影して確認する。窓の中身は、作り物の本体で見本と同じ場面を流して撮れる（`tools/screens/README.md`）
 
 ## リリース
 

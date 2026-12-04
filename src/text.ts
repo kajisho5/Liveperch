@@ -74,6 +74,7 @@ const fixed = {
     noProduct: "Product name not read",
     noNote: "No note",
     noUnits: "No unit is registered",
+    recordProblem: "The record cannot be written: ",
     unrelated: "Liveperch is not made by Blackmagic Design.",
   },
   ja: {
@@ -89,6 +90,7 @@ const fixed = {
     noProduct: "製品名は読めていません",
     noNote: "メモなし",
     noUnits: "本体が登録されていません",
+    recordProblem: "記録を書き込めません：",
     unrelated: "Liveperch は Blackmagic Design の製品ではありません。",
   },
 } as const;

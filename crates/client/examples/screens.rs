@@ -136,16 +136,17 @@ fn write(out: &Path, id: &str, update: &Update) {
 async fn main() {
     let out = PathBuf::from(std::env::args().nth(1).expect("usage: screens <out folder>"));
     std::fs::create_dir_all(&out).expect("make the out folder");
-    let records = out.join("records");
-    std::fs::create_dir_all(&records).expect("make the records folder");
 
     let mut fakes = Vec::new();
     for scene in scenes() {
         let fake = FakeUnit::start(scene.script).expect("start the fake unit");
         let urls = urls_on_this_pc_for_tests(fake.address().port());
         let monitor = Monitor::new("Main", scene.shown_address, Thresholds::default());
+        // Each scene has its own records: they share an address and start in the same second.
+        let records = out.join("records").join(scene.id);
+        std::fs::create_dir_all(&records).expect("make the records folder");
         let (out, id) = (out.clone(), scene.id);
-        tokio::spawn(watch(Http::new().expect("http"), urls, monitor, records.clone(), move |u| write(&out, id, &u)));
+        tokio::spawn(watch(Http::new().expect("http"), urls, monitor, records, move |u| write(&out, id, &u)));
         fakes.push(fake);
     }
     tokio::time::sleep(Duration::from_secs(LENGTH)).await;
