@@ -256,6 +256,9 @@ export function refusedText(lang: Lang, refused: Refused, typed: string, max: nu
       return ja ? `保存できませんでした：${refused.detail}` : `Could not save: ${refused.detail}`;
     case "gone":
       return ja ? "この本体は外されています。" : "This unit has been removed.";
+    case "tray_not_shown":
+      // Only from the notices screen (Notices.tsx), never from the units screen.
+      return ja ? `トレイの印を出せませんでした：${refused.detail}` : `The tray mark could not be shown: ${refused.detail}`;
   }
 }
 

@@ -27,6 +27,9 @@ tokio = { version = "1.54.1", default-features = false }
 reqwest = { version = "0.13.5", default-features = false }
 # WebSocket over plain ws:// only. No TLS feature is turned on.
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect"] }
+# Windows only: whether the taskbar is light, for the tray mark (issue #14). Reads the current
+# user's theme setting in the registry; writes nothing.
+winreg = "0.56.0"
 
 [profile.release]
 opt-level = "s"

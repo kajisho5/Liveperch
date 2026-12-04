@@ -2,8 +2,10 @@
 // screens approved on 2026-12-04). It gets everything from the app and decides nothing: the
 // road, the top sentence's subject and every number come from the core (crates/core/src/screen.rs).
 //
-// The Units button opens the units screen (issue #13, Units.tsx).
-// Not here yet: "I have seen this" (issue #14) and the Record button (issue #15).
+// The Units button opens the units screen (issue #13, Units.tsx), the Notices button the notices
+// screen (issue #14, Notices.tsx). "I have seen this" (issue #14) tells the core; when to play a
+// sound is the core's, sent as the event "chime" only while the person has the sound on.
+// Not here yet: the Record button (issue #15).
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
@@ -12,12 +14,16 @@ import { Graph } from "./parts/Graph";
 import { toneColour } from "./parts/Marks";
 import { Road } from "./parts/Road";
 import { hms, langOfThisPc, top, who, words, type Lang } from "./text";
-import type { Snapshot, UnitShown, UnitsShown, UnitUpdate } from "./types";
+import { Notices } from "./Notices";
+import { noticesWords } from "./noticesText";
+import { chime, wakeSoundOnClick } from "./sound";
+import type { Level, Snapshot, UnitShown, UnitsShown, UnitUpdate } from "./types";
 import { Units, type Tested } from "./Units";
 import { unitsWords } from "./unitsText";
 
 const lang: Lang = langOfThisPc();
 document.documentElement.lang = lang;
+wakeSoundOnClick();
 
 /** The units as registered, the latest update of each, and what went wrong at start. */
 function useUnits() {
@@ -43,9 +49,29 @@ function useUnits() {
   return { units, problems, latest, reload };
 }
 
+/** Plays what the app sends. True while a sound could not play because the system held it back. */
+function useChime() {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    listen<Level>("chime", (event) => setHeld(!chime(event.payload))).then((unlisten) => (gone ? unlisten() : (stop = unlisten)));
+    // A click lets the sound go (sound.ts), so the next one plays.
+    const clicked = () => setHeld(false);
+    window.addEventListener("pointerdown", clicked);
+    return () => {
+      gone = true;
+      stop?.();
+      window.removeEventListener("pointerdown", clicked);
+    };
+  }, []);
+  return held;
+}
+
 export function App() {
   const { units, problems, latest, reload } = useUnits();
-  const [view, setView] = useState<"main" | "units">("main");
+  const soundHeld = useChime();
+  const [view, setView] = useState<"main" | "units" | "notices">("main");
   const [tested, setTested] = useState<Map<number, Tested>>(new Map());
   const w = words(lang);
   // Only one unit is shown: there is no approved screen for several (issue #12).
@@ -58,9 +84,24 @@ export function App() {
           <img src={symbol} alt="" width={26} height={26} />
           <h1 className="m-0 text-[15px] font-semibold leading-none">Liveperch</h1>
         </div>
-        {view === "main" && update && <Clock snap={update.snapshot} />}
+        {view === "main" && update && (
+          <div className="flex items-center gap-[18px]">
+            <Clock snap={update.snapshot} />
+            {update.snapshot.unacknowledged && (
+              <button
+                type="button"
+                className="h-[44px] rounded-full bg-ink px-[18px] text-[14px] font-semibold text-panel hover:bg-mute"
+                onClick={() => void invoke("acknowledge", { id: update.id })}
+              >
+                {noticesWords(lang).seen}
+              </button>
+            )}
+          </div>
+        )}
       </header>
-      {view === "units" ? (
+      {view === "notices" ? (
+        <Notices lang={lang} onBack={() => setView("main")} />
+      ) : view === "units" ? (
         <Units
           lang={lang}
           tested={tested}
@@ -74,19 +115,28 @@ export function App() {
       ) : (
         <>
           {units === null ? null : unit && update ? (
-            <Watching unit={unit} snap={update.snapshot} recordProblem={update.record_problem} />
+            <Watching unit={unit} snap={update.snapshot} recordProblem={update.record_problem} soundHeld={soundHeld} />
           ) : (
             <Empty problems={problems} registered={units.length > 0} />
           )}
           <footer className="mt-auto flex h-[44px] items-center justify-between">
             <p className="m-0 text-[14px] text-mute">{w.onlyReads}</p>
-            <button
-              type="button"
-              className="h-[44px] rounded-full border border-edge px-[18px] text-[14px] font-semibold text-ink hover:bg-raised"
-              onClick={() => setView("units")}
-            >
-              {unitsWords(lang).units}
-            </button>
+            <div className="flex gap-[10px]">
+              <button
+                type="button"
+                className="h-[44px] rounded-full border border-edge px-[18px] text-[14px] font-semibold text-ink hover:bg-raised"
+                onClick={() => setView("units")}
+              >
+                {unitsWords(lang).units}
+              </button>
+              <button
+                type="button"
+                className="h-[44px] rounded-full border border-edge px-[18px] text-[14px] font-semibold text-ink hover:bg-raised"
+                onClick={() => setView("notices")}
+              >
+                {noticesWords(lang).notices}
+              </button>
+            </div>
           </footer>
         </>
       )}
@@ -116,7 +166,7 @@ function Clock({ snap }: { snap: Snapshot }) {
   );
 }
 
-function Watching({ unit, snap, recordProblem }: { unit: UnitShown; snap: Snapshot; recordProblem: string | null }) {
+function Watching({ unit, snap, recordProblem, soundHeld }: { unit: UnitShown; snap: Snapshot; recordProblem: string | null; soundHeld: boolean }) {
   const w = words(lang);
   const t = top(lang, snap);
   const read = snap.numbers !== null;
@@ -130,6 +180,7 @@ function Watching({ unit, snap, recordProblem }: { unit: UnitShown; snap: Snapsh
         </h2>
         <p className="m-0 mt-[4px] truncate text-[14px] leading-[20px] text-mute">{t.sub}</p>
         {recordProblem && <p className="m-0 mt-[2px] truncate text-[14px] leading-[20px] text-amber">{w.recordProblem + recordProblem}</p>}
+        {soundHeld && <p className="m-0 mt-[2px] truncate text-[14px] leading-[20px] text-amber">{noticesWords(lang).heldOnMain}</p>}
       </section>
       <div className="mt-[17px]">
         <Road

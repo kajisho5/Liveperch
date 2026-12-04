@@ -14,7 +14,12 @@ use crate::record::{self, Event, Header, Line, Sample, WallTime};
 use crate::screen::{self, Graph, GraphKeeper, GraphMark, GraphPoint, NotReadBecause, Road, Situation, Tone};
 use crate::state::{self, Current, Latest, STALE_AFTER};
 use serde::Serialize;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// While a "right now" notice is on and not acknowledged, its sound plays again this often
+/// (issue #14). A provisional value with no official basis: change it once real use shows a
+/// better one.
+pub const RIGHT_NOW_AGAIN_AFTER: Duration = Duration::from_secs(30);
 
 /// When Liveperch saw the unit's status change to the one it reports now.
 #[derive(Debug, Clone, Copy)]
@@ -61,6 +66,10 @@ pub struct Monitor {
     graph: GraphKeeper,
     /// The graph's newest point waits for the notices of its second to get its colour.
     tone_pending: Option<WallTime>,
+    /// The sound to play for the last tick, if any (issue #14).
+    chime: Option<Level>,
+    /// When the "right now" sound last played.
+    last_right_now_chime: Option<Instant>,
 }
 
 impl Monitor {
@@ -82,6 +91,8 @@ impl Monitor {
             because: None,
             graph: GraphKeeper::default(),
             tone_pending: None,
+            chime: None,
+            last_right_now_chime: None,
         }
     }
 
@@ -163,9 +174,11 @@ impl Monitor {
         self.was_read = read;
 
         let found = self.history.findings(now, &self.thresholds);
+        let mut raised: Option<Level> = None;
         for change in self.events.update(now, &found, &self.thresholds) {
             let line = match change {
                 Change::Raised(kind) => {
+                    raised = raised.max(Some(kind.level()));
                     self.graph.add_mark(GraphMark { t: wall, level: kind.level() });
                     Event::NoticeRaised { t: wall, kind: kind.into() }
                 }
@@ -178,7 +191,27 @@ impl Monitor {
         if let Some(point) = self.tone_pending.take() {
             self.graph.set_newest_tone(point, self.road(now).tone);
         }
+        self.chime = self.chime_now(now, raised);
         actions
+    }
+
+    /// The sound for this tick: the level of a notice just raised, or "right now" again while
+    /// one is on, not acknowledged, and [`RIGHT_NOW_AGAIN_AFTER`] has passed since it last played.
+    /// "Look at this" plays once, when it is raised.
+    fn chime_now(&mut self, now: Instant, raised: Option<Level>) -> Option<Level> {
+        let right_now_waiting = self.events.on().iter().any(|e| !e.acknowledged && e.kind.level() == Level::RightNow);
+        let again = right_now_waiting
+            && self.last_right_now_chime.is_none_or(|last| now.saturating_duration_since(last) >= RIGHT_NOW_AGAIN_AFTER);
+        let chime = if again { Some(Level::RightNow) } else { raised };
+        if chime == Some(Level::RightNow) {
+            self.last_right_now_chime = Some(now);
+        }
+        chime
+    }
+
+    /// The sound to play for the last tick, if any. Whether it plays is the person's setting.
+    pub fn chime(&self) -> Option<Level> {
+        self.chime
     }
 
     /// The latest attempt to read failed, for this reason.
@@ -263,6 +296,12 @@ impl Monitor {
         }
     }
 
+    /// "I have seen this": every notice that is on and not yet acknowledged.
+    pub fn acknowledge_all(&mut self, wall: WallTime) -> Vec<RecordAction> {
+        let kinds: Vec<Kind> = self.events.on().iter().filter(|e| !e.acknowledged).map(|e| e.kind).collect();
+        kinds.into_iter().flat_map(|kind| self.acknowledge(kind, wall)).collect()
+    }
+
     /// What the window shows at `now` (`wall` on this PC's clock).
     pub fn snapshot(&self, now: Instant, wall: WallTime) -> Snapshot {
         let current = self.latest.current(now);
@@ -287,6 +326,7 @@ impl Monitor {
             numbers,
             level: self.events.level(),
             notices: self.events.on(),
+            unacknowledged: self.events.on().iter().any(|e| !e.acknowledged),
             full_in_ms_if_it_keeps_rising: found.full_in_if_it_keeps_rising.map(|d| d.as_millis() as u64),
             cache_not_returned: found.cache_not_returned,
             graph: self.graph.graph(wall),
@@ -319,6 +359,8 @@ pub struct Snapshot {
     pub numbers: Option<Numbers>,
     pub level: Option<Level>,
     pub notices: Vec<OnEvent>,
+    /// A notice is on that nobody has acknowledged: "I have seen this" is shown.
+    pub unacknowledged: bool,
     pub full_in_ms_if_it_keeps_rising: Option<u64>,
     pub cache_not_returned: bool,
     pub graph: Graph,

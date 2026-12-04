@@ -7,7 +7,7 @@
 //! The fake unit listens on 127.0.0.1, which only these tests may read (the core's feature
 //! `test-on-this-pc`; asked in issue #11).
 
-use liveperch_client::{watch, Http, UnitName, Update};
+use liveperch_client::{watch, Http, UnitControl, Update};
 use liveperch_core::alert::Thresholds;
 use liveperch_core::monitor::Monitor;
 use liveperch_core::record::{self, Event, Line};
@@ -35,7 +35,7 @@ async fn run(fake: &FakeUnit, records: &Path, how_long: Duration) -> Vec<Update>
     let updates = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&updates);
     let monitor = Monitor::new("Main", "fake unit", Thresholds::default());
-    let watching = watch(Http::new().unwrap(), urls_on_this_pc_for_tests(fake.address().port()), UnitName::new("Main"), monitor, records.to_path_buf(), move |u| {
+    let watching = watch(Http::new().unwrap(), urls_on_this_pc_for_tests(fake.address().port()), UnitControl::new("Main"), monitor, records.to_path_buf(), move |u| {
         sink.lock().unwrap().push(u)
     });
     // The watch runs until it is dropped.
@@ -173,4 +173,33 @@ mod trying {
         assert_eq!(t.reach, Reach::NoReply);
         assert_eq!(t.rest_api, RestApi::NotTried);
     }
+}
+
+#[tokio::test]
+async fn i_have_seen_this_reaches_the_unit_s_reading() {
+    let records = temp_dir("acknowledge");
+    let fake = FakeUnit::start(streaming().at(ms(0), Change::Status("Interrupted".into()))).unwrap();
+    let updates = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&updates);
+    let control = UnitControl::new("Main");
+    let monitor = Monitor::new("Main", "fake unit", Thresholds::default());
+    let watching = watch(Http::new().unwrap(), urls_on_this_pc_for_tests(fake.address().port()), control.clone(), monitor, records.clone(), move |u| {
+        sink.lock().unwrap().push(u)
+    });
+    let pressing = async {
+        tokio::time::sleep(ms(2500)).await;
+        control.acknowledge();
+        tokio::time::sleep(ms(2500)).await;
+    };
+    tokio::select! {
+        _ = watching => unreachable!("the watch runs until dropped"),
+        _ = pressing => {}
+    }
+    let updates = updates.lock().unwrap().clone();
+    assert_eq!(updates[0].chime, Some(liveperch_core::alert::Level::RightNow), "Interrupted: right now, at once");
+    assert!(updates[0].snapshot.unacknowledged);
+    let last = updates.last().unwrap();
+    assert!(!last.snapshot.unacknowledged, "acknowledged at the next second");
+    assert_eq!(last.snapshot.road.mark, liveperch_core::state::Mark::Stopped, "the mark stays");
+    assert!(updates[1..].iter().all(|u| u.chime.is_none()));
 }

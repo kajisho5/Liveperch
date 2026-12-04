@@ -7,13 +7,18 @@
 // (a command prompt) for it. The build in GitHub Actions checks this in the .exe itself.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use liveperch_client::{try_unit, watch, Http, UnitName, Update};
+mod tray;
+
+use liveperch_client::{try_unit, watch, Http, UnitControl, Update};
 use liveperch_core::alert::Thresholds;
 use liveperch_core::monitor::Monitor;
+use liveperch_core::record;
+use liveperch_core::settings::{self, Settings};
+use liveperch_core::state::Mark;
 use liveperch_core::trial::Trial;
 use liveperch_core::unit::{self, AddressRefusal, RegisterRefusal, Unit, UnitAddress, Units, MAX_UNITS};
-use liveperch_core::record;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::SystemTime;
@@ -72,13 +77,50 @@ enum Refused {
     NotSaved { detail: String },
     /// No unit has this id (it was removed).
     Gone,
+    /// The setting was saved, but the system did not take the tray mark.
+    TrayNotShown { detail: String },
 }
 
 /// One registered unit while the app runs.
 struct Entry {
     id: u64,
-    name: UnitName,
+    control: UnitControl,
     reading: JoinHandle<()>,
+}
+
+/// The notices outside the window (issue #14): the person's settings, where they are saved, and
+/// the latest mark of each unit for the tray. Off until the file is read and says otherwise.
+#[derive(Default)]
+struct Outside(Mutex<OutsideState>);
+
+#[derive(Default)]
+struct OutsideState {
+    settings: Settings,
+    file: Option<PathBuf>,
+    marks: HashMap<u64, Mark>,
+}
+
+fn outside(app: &AppHandle) -> MutexGuard<'_, OutsideState> {
+    app.state::<Outside>().inner().0.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// After each update: plays the sound if the person turned it on, and puts the worst mark on the
+/// tray if they turned that on.
+fn after_update(app: &AppHandle, id: u64, update: &Update) {
+    let (sound, tray_on, marks) = {
+        let mut state = outside(app);
+        state.marks.insert(id, update.snapshot.road.mark);
+        (state.settings.sound, state.settings.tray, state.marks.values().copied().collect::<Vec<_>>())
+    };
+    if let (true, Some(level)) = (sound, update.chime) {
+        // Fails only when the window is gone.
+        let _ = app.emit("chime", level);
+    }
+    if tray_on {
+        // Not shown: the window still shows everything, and the next second tries again. A failure
+        // here is shown when the setting is turned on, and at the start.
+        let _ = tray::show(app, &marks);
+    }
 }
 
 /// The registered units, and the reading of each.
@@ -128,17 +170,18 @@ impl Registry {
     fn start_reading(&mut self, unit: &Unit) -> Entry {
         let id = self.next_id;
         self.next_id += 1;
-        let name = UnitName::new(&unit.name);
+        let control = UnitControl::new(&unit.name);
         let monitor = Monitor::new(&unit.name, &unit.address.to_string(), Thresholds::default());
         let app = self.app.clone();
         let on_update = move |update: Update| {
+            after_update(&app, id, &update);
             // Fails only when the window is gone; the next second tries again.
             let _ = app.emit("unit-update", UnitUpdate { id, update });
         };
         // Each unit has its own task, so one unit not replying never holds up another.
         let reading =
-            tauri::async_runtime::spawn(watch(self.http.clone(), unit.address.urls(), name.clone(), monitor, self.records.clone(), on_update));
-        Entry { id, name, reading }
+            tauri::async_runtime::spawn(watch(self.http.clone(), unit.address.urls(), control.clone(), monitor, self.records.clone(), on_update));
+        Entry { id, control, reading }
     }
 
     /// Makes a change to a copy of the units, saves it, and only then keeps it.
@@ -192,7 +235,7 @@ fn change_unit(
         None => Err(Refused::Gone),
     })?;
     if changed.address == was {
-        registry.entries[index].name.set(&changed.name);
+        registry.entries[index].control.set_name(&changed.name);
     } else {
         registry.entries[index].reading.abort();
         let entry = registry.start_reading(&changed);
@@ -208,6 +251,50 @@ fn remove_unit(id: u64, shared: tauri::State<'_, Shared>) -> Result<(), Refused>
     let index = registry.index(id)?;
     registry.change(|units| units.remove(index).map(drop).ok_or(Refused::Gone))?;
     registry.entries.remove(index).reading.abort();
+    let app = registry.app.clone();
+    drop(registry);
+    let (tray_on, marks) = {
+        let mut state = outside(&app);
+        state.marks.remove(&id);
+        (state.settings.tray, state.marks.values().copied().collect::<Vec<_>>())
+    };
+    if tray_on {
+        // As in after_update: the next update tries again.
+        let _ = tray::show(&app, &marks);
+    }
+    Ok(())
+}
+
+/// "I have seen this" for one unit. Its reading takes it at its next second.
+#[tauri::command]
+fn acknowledge(id: u64, shared: tauri::State<'_, Shared>) -> Result<(), Refused> {
+    let registry = lock(&shared);
+    let index = registry.index(id)?;
+    registry.entries[index].control.acknowledge();
+    Ok(())
+}
+
+/// The notices outside the window, as set (command `settings`).
+#[tauri::command]
+fn settings(app: AppHandle) -> Settings {
+    outside(&app).settings
+}
+
+/// Changes the notices outside the window and saves them. Not changed if not saved.
+#[tauri::command]
+fn set_settings(next: Settings, app: AppHandle) -> Result<(), Refused> {
+    let marks = {
+        let mut state = outside(&app);
+        let file = state.file.clone().ok_or(Refused::NotSaved { detail: "the folder for settings is not known".into() })?;
+        settings::save(&file, &next).map_err(|e| Refused::NotSaved { detail: e.to_string() })?;
+        state.settings = next;
+        state.marks.values().copied().collect::<Vec<_>>()
+    };
+    if next.tray {
+        tray::show(&app, &marks).map_err(|detail| Refused::TrayNotShown { detail })?;
+    } else {
+        tray::hide(&app);
+    }
     Ok(())
 }
 
@@ -226,7 +313,18 @@ async fn test_unit(id: u64, shared: tauri::State<'_, Shared>) -> Result<Trial, R
 fn main() {
     let result = tauri::Builder::default()
         .manage(StartProblems::default())
-        .invoke_handler(tauri::generate_handler![start_problems, units, add_unit, change_unit, remove_unit, test_unit])
+        .manage(Outside::default())
+        .invoke_handler(tauri::generate_handler![
+            start_problems,
+            units,
+            add_unit,
+            change_unit,
+            remove_unit,
+            test_unit,
+            acknowledge,
+            settings,
+            set_settings
+        ])
         .setup(|app| {
             let (registry, problems) = start_watching(app.handle())?;
             app.manage(Shared(Mutex::new(registry)));
@@ -249,6 +347,25 @@ fn start_watching(app: &AppHandle) -> Result<(Registry, Vec<String>), Box<dyn st
     std::fs::create_dir_all(&records)?;
     if let Err(e) = record::remove_old(&records, record::KEEP_DEFAULT, SystemTime::now()) {
         problems.push(format!("old records could not be removed: {e}"));
+    }
+    let settings_file = data.join("settings.json");
+    let loaded = match settings::load(&settings_file) {
+        Ok(s) => s,
+        Err(e) => {
+            // Everything stays off. Changing a setting writes a new file over this one.
+            problems.push(e.to_string());
+            Settings::default()
+        }
+    };
+    {
+        let mut state = outside(app);
+        state.settings = loaded;
+        state.file = Some(settings_file);
+    }
+    if loaded.tray {
+        if let Err(e) = tray::show(app, &[]) {
+            problems.push(format!("the tray mark could not be shown: {e}"));
+        }
     }
     let file = data.join("units.json");
     let units = match unit::load(&file) {
