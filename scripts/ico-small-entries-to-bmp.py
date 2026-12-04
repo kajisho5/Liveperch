@@ -4,8 +4,9 @@ The pixels are the same as in the input; only the storage format of each entry c
 
 Why: `npx tauri icon` stores every entry as PNG. With such an icon, the Windows taskbar showed
 Windows' plain window icon instead of the app icon, while the title bar and Explorer showed it.
-With the same pixels stored as BMP, the taskbar showed the app icon (tried on GitHub Actions'
-windows-latest, 2026-12-04). The build checks the format (.github/workflows/build.yml).
+With the same pixels stored as BMP, and the window given its large icon (src-tauri/src/main.rs),
+the taskbar showed the app icon (tried on GitHub Actions' windows-latest, 2026-12-04). Either one
+alone was not enough. The build checks the format (.github/workflows/build.yml).
 
 Use (needs Pillow):
     npx tauri icon assets/logo/app-icon-1024.png -o <folder>

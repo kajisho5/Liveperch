@@ -108,7 +108,7 @@ jobs:
           fi
           echo "$!" > app.pid
           sleep 20
-      - name: No command prompt, and one Liveperch window (Windows)
+      - name: No command prompt, one Liveperch window, and a large icon (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -126,7 +126,18 @@ jobs:
           $app = @(Get-Process liveperch)
           if ($app.Count -ne 1) { throw "expected one liveperch process, found $($app.Count)" }
           if ($app[0].MainWindowTitle -ne "Liveperch") { throw "the Liveperch window was not found" }
-      - name: Take a picture of the screen (Windows)
+
+          # 3. The window has a large icon (src-tauri/src/main.rs, mod taskbar). Whether the taskbar
+          #    really shows the logo is checked on the picture in the next step.
+          Add-Type -Namespace Win32 -Name User -MemberDefinition @'
+          [DllImport("user32.dll")]
+          public static extern IntPtr SendMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+          '@
+          $WM_GETICON = 0x7F; $ICON_BIG = 1
+          $big = [Win32.User]::SendMessageW($app[0].MainWindowHandle, $WM_GETICON, [IntPtr]$ICON_BIG, [IntPtr]::Zero)
+          "Large icon handle: $big"
+          if ($big -eq [IntPtr]::Zero) { throw "the window has no large icon" }
+      - name: Take a picture of the screen, and check the taskbar shows the logo (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -136,6 +147,18 @@ jobs:
           $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
           $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
           $bitmap.Save("$PWD/window-windows.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          # The taskbar (the bottom 48 px) must show the logo: count pixels of the bird's blue
+          # (#6C7BFF). Windows' plain window icon has none. On 2026-12-04 the logo gave 34 such
+          # pixels and the plain icon 0.
+          $found = 0
+          for ($y = $bounds.Height - 48; $y -lt $bounds.Height; $y++) {
+            for ($x = 0; $x -lt $bounds.Width; $x++) {
+              $c = $bitmap.GetPixel($x, $y)
+              if ([Math]::Abs($c.R - 108) -le 24 -and [Math]::Abs($c.G - 123) -le 24 -and [Math]::Abs($c.B - 255) -le 24) { $found++ }
+            }
+          }
+          "Pixels of the logo's blue in the taskbar: $found"
+          if ($found -lt 10) { throw "the taskbar does not show the Liveperch logo" }
       - name: Take a picture of the screen (macOS)
         if: runner.os == 'macOS'
         run: screencapture -x window-macos.png
