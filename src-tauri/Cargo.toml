@@ -10,5 +10,7 @@ repository.workspace = true
 tauri-build.workspace = true
 
 [dependencies]
+liveperch-client = { path = "../crates/client" }
 liveperch-core = { path = "../crates/core" }
+serde.workspace = true
 tauri.workspace = true

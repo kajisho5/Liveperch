@@ -12,6 +12,7 @@
 //! The clock is not read here. Every function takes `now`, so tests can set the time.
 
 use crate::reading::{Livestream, UnitStatus};
+use serde::Serialize;
 use std::time::{Duration, Instant};
 
 /// How long a reading counts as current (docs/design.ja.md chapter 6.2).
@@ -58,7 +59,8 @@ impl Latest {
 }
 
 /// The mark beside a unit (docs/design.ja.md chapter 7.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Mark {
     /// まだ
     NotYet,
@@ -73,7 +75,8 @@ pub enum Mark {
 }
 
 /// How the unit's line is drawn (docs/design.ja.md chapter 7.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Line {
     Dotted,
     AmberDashed,

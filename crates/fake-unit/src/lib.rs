@@ -97,6 +97,8 @@ pub struct Request {
     pub method: String,
     /// The path as sent, query included.
     pub path: String,
+    /// When it came, on the fake unit's clock.
+    pub at: Duration,
 }
 
 /// Where the fake unit's time comes from.
@@ -227,7 +229,7 @@ fn answer(mut stream: TcpStream, shared: &Shared) -> io::Result<()> {
     let mut words = head.lines().next().unwrap_or_default().split(' ');
     let method = words.next().unwrap_or_default().to_owned();
     let path = words.next().unwrap_or_default().to_owned();
-    lock(&shared.requests).push(Request { method: method.clone(), path: path.clone() });
+    lock(&shared.requests).push(Request { method: method.clone(), path: path.clone(), at: shared.now() });
 
     // Not replying: hold the connection until replying again or stopping, then close it
     // without a word.

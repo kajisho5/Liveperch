@@ -96,8 +96,9 @@ fn it_can_stop_replying_and_reply_again() {
     assert_eq!(send(&fake, "GET", "/control/api/v1/livestreams/0", ms(300)), None);
     fake.go_to(ms(2000));
     assert_eq!(get(&fake, "/control/api/v1/livestreams/0").0, "HTTP/1.1 200 OK");
-    // The request without a reply was written down too.
-    assert_eq!(fake.requests().len(), 2);
+    // The request without a reply was written down too, with the time it came.
+    let at: Vec<Duration> = fake.requests().iter().map(|r| r.at).collect();
+    assert_eq!(at, vec![ms(1000), ms(2000)]);
 }
 
 #[test]
@@ -114,15 +115,14 @@ fn every_request_is_written_down() {
     get(&fake, "/control/api/v1/system/product");
     assert_eq!(send(&fake, "PUT", "/control/api/v1/livestreams/0/stop", ms(2000)).unwrap().0, "HTTP/1.1 405 Method Not Allowed");
     assert_eq!(get(&fake, "/somewhere/else").0, "HTTP/1.1 404 Not Found");
-    assert_eq!(
-        fake.requests(),
-        vec![
-            Request { method: "GET".into(), path: "/control/api/v1/livestreams/0".into() },
-            Request { method: "GET".into(), path: "/control/api/v1/system/product".into() },
-            Request { method: "PUT".into(), path: "/control/api/v1/livestreams/0/stop".into() },
-            Request { method: "GET".into(), path: "/somewhere/else".into() },
-        ]
-    );
+    let seen: Vec<(String, String)> = fake.requests().into_iter().map(|r: Request| (r.method, r.path)).collect();
+    let expected = [
+        ("GET", "/control/api/v1/livestreams/0"),
+        ("GET", "/control/api/v1/system/product"),
+        ("PUT", "/control/api/v1/livestreams/0/stop"),
+        ("GET", "/somewhere/else"),
+    ];
+    assert_eq!(seen, expected.map(|(m, p)| (m.to_owned(), p.to_owned())));
 }
 
 #[test]

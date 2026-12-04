@@ -8,3 +8,13 @@ repository.workspace = true
 
 [dependencies]
 liveperch-core = { path = "../core" }
+reqwest.workspace = true
+serde.workspace = true
+tokio = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+# Only here, in the tests, may the core make URLs on this PC (for the fake unit). Never in the app.
+liveperch-core = { path = "../core", features = ["test-on-this-pc"] }
+liveperch-fake-unit = { path = "../fake-unit" }
+serde_json.workspace = true
+tokio = { workspace = true, features = ["time", "rt", "macros"] }

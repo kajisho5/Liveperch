@@ -8,6 +8,7 @@
 //! anywhere. The parts arrive one issue at a time (ROADMAP.md, M1).
 
 pub mod alert;
+pub mod monitor;
 pub mod reading;
 pub mod record;
 pub mod state;
