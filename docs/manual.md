@@ -129,7 +129,7 @@ The records, the registered units and the settings are in this folder:
 | Whether to look for new versions, and GitHub's last answer | `updates.json` (and its copy, `updates.json.good`) |
 | Records of Liveperch stopping unexpectedly | the `crashes` folder. Those older than 30 days, and beyond the newest 50, are deleted at start |
 
-Liveperch never deletes a file that could not be read. It sets the file aside under the names above, uses the last good copy, and says so in the window.
+Liveperch never deletes a file that could not be read. It sets the file aside under the names above, puts the last good copy in its place, and says so in the window. A file that is there but cannot be opened (for example, while another program holds it) is left where it is and is not written over. If `updates.json` could not be read, Liveperch asks nothing until you choose again whether to look for new versions.
 
 When it starts, Liveperch deletes the records last written more than 30 days before. To delete them sooner, close Liveperch and delete the files in `records`. Deleting the whole folder also deletes the registered units and the settings.
 

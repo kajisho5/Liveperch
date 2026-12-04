@@ -7,7 +7,6 @@
 use liveperch_client::github::ask_latest;
 use liveperch_core::record::WallTime;
 use liveperch_core::release::{outcome, Found, Looked, Os, Outcome, PAGE_PREFIX};
-use liveperch_core::store::FileState;
 use liveperch_core::update::{self, may_look, may_look_now, on_air, Consent, Look, LookInputs, OnAir, Updates, Why};
 use semver::Version;
 use serde::Serialize;
@@ -25,8 +24,12 @@ pub struct UpdateState {
     /// The file was read from its copy (`updates.json.good`): Liveperch does not ask until the
     /// person makes the choice again (core `update::Why::SettingsFromCopy`).
     from_copy: bool,
-    /// A question is on its way.
+    /// A question is on its way. Set together with the decision to ask, under one lock
+    /// ([`claim`]), so that two questions never go out at once.
     asking: bool,
+    /// What "Look now" showed last (`None`: it can be pressed), to tell the window when it
+    /// changes ([`units_changed`]).
+    shown_cannot: Option<Option<Why>>,
     /// The last save failed: what the system said.
     not_saved: Option<String>,
 }
@@ -43,14 +46,14 @@ pub fn start(app: &AppHandle, data: &std::path::Path) -> Option<String> {
     let file = data.join(update::FILE_NAME);
     let loaded = update::load(&file);
     let problem = loaded.state.problem(update::FILE_NAME);
-    let from_copy = matches!(loaded.state, FileState::UsedCopy { .. } | FileState::Newer { used_copy: true, .. });
-    *state(app) = Some(UpdateState { updates: loaded.value.unwrap_or_default(), file, from_copy, asking: false, not_saved: None });
+    let from_copy = update::from_copy(&loaded.state);
+    *state(app) = Some(UpdateState { updates: loaded.value.unwrap_or_default(), file, from_copy, asking: false, shown_cannot: None, not_saved: None });
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         loop {
             // The first look waits a minute, so the units have been read by then.
             tokio::time::sleep(SEE_EVERY).await;
-            if let Look::Go = look(&app, false) {
+            if let Look::Go = claim(&app, false) {
                 ask(&app).await;
             }
         }
@@ -69,11 +72,27 @@ fn on_air_now(app: &AppHandle) -> OnAir {
 }
 
 /// Whether Liveperch may ask now: on its own (`now` false) or because the person pressed
-/// "Look now".
+/// "Look now". Only looks; [`claim`] also starts the question.
 fn look(app: &AppHandle, now: bool) -> Look {
     let on_air = on_air_now(app);
     let guard = state(app);
-    let Some(s) = guard.as_ref() else { return Look::Wait(Why::NotAllowed) };
+    decide(guard.as_ref(), on_air, now)
+}
+
+/// The same as [`look`], and when the answer is "go", marks the question as on its way under the
+/// same lock, so that a second press or the minute's check cannot start another one.
+fn claim(app: &AppHandle, now: bool) -> Look {
+    let on_air = on_air_now(app);
+    let mut guard = state(app);
+    let answer = decide(guard.as_ref(), on_air, now);
+    if let (Look::Go, Some(s)) = (answer, guard.as_mut()) {
+        s.asking = true;
+    }
+    answer
+}
+
+fn decide(s: Option<&UpdateState>, on_air: OnAir, now: bool) -> Look {
+    let Some(s) = s else { return Look::Wait(Why::NotAllowed) };
     if s.asking {
         return Look::Wait(Why::TooSoon);
     }
@@ -91,11 +110,9 @@ fn look(app: &AppHandle, now: bool) -> Look {
     }
 }
 
-/// Asks GitHub once, keeps what it found, and tells the window.
+/// Asks GitHub once, keeps what it found, and tells the window. Called only after [`claim`]
+/// answered "go", which marked the question as on its way.
 async fn ask(app: &AppHandle) {
-    if let Some(s) = state(app).as_mut() {
-        s.asking = true;
-    }
     let _ = app.emit("update-changed", ());
     let found = ask_latest(Os::this()).await;
     {
@@ -171,10 +188,32 @@ pub fn set_update_consent(consent: Consent, app: AppHandle) -> Result<UpdateShow
     Ok(shown(&app))
 }
 
+/// After the units' state changed: tells the window when "Look now" becomes possible or not, so
+/// that the button and its reason follow the units (a unit read Idle, a unit started streaming).
+pub fn units_changed(app: &AppHandle) {
+    let now = match look(app, true) {
+        Look::Go => None,
+        Look::Wait(why) => Some(why),
+    };
+    let changed = {
+        let mut guard = state(app);
+        match guard.as_mut() {
+            Some(s) if s.shown_cannot != Some(now) => {
+                s.shown_cannot = Some(now);
+                true
+            }
+            _ => false,
+        }
+    };
+    if changed {
+        let _ = app.emit("update-changed", ());
+    }
+}
+
 /// "Look now": asks at once, unless a unit may be streaming or the person has not allowed it.
 #[tauri::command]
 pub async fn look_now(app: AppHandle) -> Result<UpdateShown, crate::Refused> {
-    if let Look::Wait(why) = look(&app, true) {
+    if let Look::Wait(why) = claim(&app, true) {
         return Err(crate::Refused::NotNow { why });
     }
     ask(&app).await;

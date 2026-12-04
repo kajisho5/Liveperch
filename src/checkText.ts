@@ -32,19 +32,23 @@ const en = {
   settings: "Notice settings",
   records: "Records folder",
   file: (which: Which, f: FileCheck): string => {
-    const kept = (k: string | null) => (k ? `The damaged file was kept as ${k}.` : "The damaged file could not be moved and was left where it is.");
-    const without = which === "units" ? "Register the units again." : "Both notices are off.";
+    // A file left where it is (kept_as null) could not be opened or moved: it may not be damaged,
+    // and it is never written over (core `store`).
+    const kept = (k: string | null) => (k ? `The damaged file was kept as ${k}.` : "The file was left where it is and is not written over.");
+    const unread = (k: string | null) => (k ? "It was damaged." : "It could not be read.");
+    const without = (k: string | null) =>
+      which === "settings" ? "Both notices are off." : k ? "Register the units again." : "The units cannot be changed until the file can be read.";
     switch (f.kind) {
       case "ok":
         return "Read without a problem.";
       case "missing":
         return "Nothing saved yet.";
       case "used_copy":
-        return `It was damaged. The copy saved ${f.copy_saved_at === null ? "earlier" : `at ${when(f.copy_saved_at, "en")}`} is in use. ${kept(f.kept_as)}`;
+        return `${unread(f.kept_as)} The copy saved ${f.copy_saved_at === null ? "earlier" : `at ${when(f.copy_saved_at, "en")}`} is in use. ${kept(f.kept_as)}`;
       case "damaged":
-        return `It was damaged, and there was no good copy. ${kept(f.kept_as)} ${without}`;
+        return `${unread(f.kept_as)} There was no good copy. ${kept(f.kept_as)} ${without(f.kept_as)}`;
       case "newer":
-        return `It was written by a newer Liveperch and was kept as ${f.kept_as ?? "it was"}. ${f.used_copy ? "An older copy is in use." : without}`;
+        return `It was written by a newer Liveperch and was kept as ${f.kept_as ?? "it was"}. ${f.used_copy ? "An older copy is in use." : without(f.kept_as)}`;
     }
   },
   folder: (f: FolderCheck): string => (f.kind === "writable" ? "Files can be written." : `Files cannot be written, so new records are not kept (${f.detail}).`),
@@ -78,19 +82,21 @@ const ja: typeof en = {
   settings: "知らせの設定",
   records: "記録のフォルダ",
   file: (which, f) => {
-    const kept = (k: string | null) => (k ? `壊れたファイルは ${k} として残してあります。` : "壊れたファイルは動かせず、そのまま置いてあります。");
-    const without = which === "units" ? "本体を登録し直してください。" : "知らせは、音もトレイの印も切で動いています。";
+    const kept = (k: string | null) => (k ? `壊れたファイルは ${k} として残してあります。` : "ファイルはそのまま置いてあり、上書きしません。");
+    const unread = (k: string | null) => (k ? "壊れていました。" : "読めませんでした。");
+    const without = (k: string | null) =>
+      which === "settings" ? "知らせは、音もトレイの印も切で動いています。" : k ? "本体を登録し直してください。" : "ファイルを読めるようになるまで、本体の登録は変えられません。";
     switch (f.kind) {
       case "ok":
         return "問題なく読めました。";
       case "missing":
         return "まだ保存していません。";
       case "used_copy":
-        return `壊れていました。${f.copy_saved_at === null ? "" : `${when(f.copy_saved_at, "ja")} に保存した`}控えを使っています。${kept(f.kept_as)}`;
+        return `${unread(f.kept_as)}${f.copy_saved_at === null ? "" : `${when(f.copy_saved_at, "ja")} に保存した`}控えを使っています。${kept(f.kept_as)}`;
       case "damaged":
-        return `壊れていて、控えもありませんでした。${kept(f.kept_as)}${without}`;
+        return `${unread(f.kept_as)}控えもありませんでした。${kept(f.kept_as)}${without(f.kept_as)}`;
       case "newer":
-        return `新しいバージョンの Liveperch が書いたファイルでした。${f.kept_as ? `${f.kept_as} として残してあります。` : "そのまま置いてあります。"}${f.used_copy ? "それより前の控えを使っています。" : without}`;
+        return `新しいバージョンの Liveperch が書いたファイルでした。${f.kept_as ? `${f.kept_as} として残してあります。` : "そのまま置いてあります。"}${f.used_copy ? "それより前の控えを使っています。" : without(f.kept_as)}`;
     }
   },
   folder: (f) => (f.kind === "writable" ? "書き込めます。" : `書き込めません。新しい記録を残せません（${f.detail}）。`),

@@ -3,13 +3,13 @@
 //! GitHub whether a newer version is out, and what it then tells the person.
 //!
 //! Liveperch only tells the person that a version is out and shows its release page. It never
-//! downloads or installs anything. Nothing here connects or writes a file, and the app does not
-//! call it yet (14.7 step 3).
+//! downloads or installs anything. Nothing here connects; the only file it writes is
+//! `updates.json` in Liveperch's own folder. The app calls it from `src-tauri/src/updates.rs`.
 
 use crate::reading::UnitStatus;
 use crate::record::WallTime;
 use crate::release::Looked;
-use crate::store::{self, Loaded, Unreadable};
+use crate::store::{self, FileState, Loaded, Unreadable};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -172,11 +172,28 @@ fn read(text: &str) -> Result<Updates, Unreadable> {
     Ok(Updates { consent: file.consent, last: file.last })
 }
 
+/// Whether the value came from the copy (`updates.json.good`), so that the person's last choice
+/// is not known for sure (Livecanary 20.15: "the settings are not the copy").
+pub fn from_copy(state: &FileState) -> bool {
+    matches!(state, FileState::UsedCopy { .. } | FileState::Newer { used_copy: true, .. })
+}
+
 /// Reads the file. A missing file gives no value: the app then starts from [`Updates::default`]
-/// (not asked, never looked). A file that cannot
-/// be read is set aside and the last good copy is used (`store`); `state` says what happened.
+/// (not asked, never looked). A file that cannot be read is set aside and the last good copy is
+/// used (`store`); `state` says what happened.
+///
+/// The copy may hold an older choice (the person may have turned looking off after it was
+/// taken). `store` puts the copy back in place for the next start, so the choice is saved there
+/// as "not asked": the next start then does not ask either, until the person chooses again. For
+/// this run, [`from_copy`] stops every question.
 pub fn load(path: &Path) -> Loaded<Updates> {
-    store::load(path, read)
+    let loaded = store::load(path, read);
+    if let (Some(value), true) = (&loaded.value, from_copy(&loaded.state)) {
+        // Fails only when the file cannot be written; it is then left as it is, and the next
+        // start finds the same trouble and does not ask either.
+        let _ = save(path, &Updates { consent: Consent::NotAsked, last: value.last.clone() });
+    }
+    loaded
 }
 
 pub fn to_json(updates: &Updates) -> String {
@@ -269,6 +286,16 @@ mod tests {
         save(&path, &updates).unwrap();
         assert_eq!(load(&path).value, Some(updates));
         assert!(read(r#"{"format":2,"consent":"allowed","last":null}"#).is_err_and(|e| matches!(e, Unreadable::Newer(2))));
+
+        // Damaged: this run uses the copy and asks nothing; the next start does not ask either.
+        save(&path, &Updates { consent: Consent::Off, last: None }).unwrap();
+        std::fs::write(&path, "not json").unwrap();
+        let damaged = load(&path);
+        assert_eq!(damaged.value.map(|u| u.consent), Some(Consent::Allowed), "the copy holds the older choice");
+        assert!(from_copy(&damaged.state));
+        let next = load(&path);
+        assert_eq!(next.state, store::FileState::Ok);
+        assert_eq!(next.value.map(|u| u.consent), Some(Consent::NotAsked), "the next start asks the person again");
         assert!(read(r#"{"format":1,"consent":"maybe","last":null}"#).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }

@@ -1,10 +1,10 @@
 //! Reading GitHub's answer about Liveperch's newest release (issue #19, docs/design.ja.md 14.10,
 //! the same as kajisho5/Livecanary's `release.rs`, its chapter 22). Only the reading: nothing
-//! here connects, and the app does not call it yet (14.7 step 3).
+//! here connects. The question itself is `crates/client/src/github.rs`.
 //!
-//! When the app asks (14.7 step 3), it asks the one fixed address below and sends nothing about
-//! the PC: the request carries only `User-Agent: Liveperch`, without the version. No update is
-//! downloaded: the person installs a new version by hand from the release page.
+//! The app asks the one fixed address below and sends nothing about the PC: the request carries
+//! only `User-Agent: Liveperch`, without the version. No update is downloaded: the person
+//! installs a new version by hand from the release page.
 
 use crate::record::WallTime;
 use crate::update::{offer, Offer};

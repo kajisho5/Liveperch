@@ -264,18 +264,21 @@ pub fn report_text(
     out.join("\n")
 }
 
+/// Where the unreadable file is now. Left in place when it could not be opened or moved; it is
+/// then never written over (core `store`).
+fn kept_line(kept_as: &Option<String>) -> String {
+    match kept_as {
+        Some(name) => format!("kept as {name}"),
+        None => "left where it is".to_string(),
+    }
+}
+
 fn file_line(file: &FileCheck) -> String {
     match file {
         FileCheck::Ok => "ok".into(),
         FileCheck::Missing => "not saved yet".into(),
-        FileCheck::UsedCopy { why, kept_as, .. } => format!(
-            "damaged ({why}); kept as {}; the last good copy is in use",
-            kept_as.as_deref().unwrap_or("-")
-        ),
-        FileCheck::Damaged { why, kept_as } => format!(
-            "damaged ({why}); kept as {}; no good copy",
-            kept_as.as_deref().unwrap_or("-")
-        ),
+        FileCheck::UsedCopy { why, kept_as, .. } => format!("not read ({why}); {}; the last good copy is in use", kept_line(kept_as)),
+        FileCheck::Damaged { why, kept_as } => format!("not read ({why}); {}; no good copy", kept_line(kept_as)),
         FileCheck::Newer {
             format,
             kept_as,
@@ -449,7 +452,7 @@ mod tests {
         for line in [
             "[自己点検] 2026-12-03 21:14:00 UTC+09:00",
             "fonts: not loaded: IBM Plex Sans JP 600",
-            "units.json: damaged (expected value at line 1); kept as units.json.damaged; the last good copy is in use",
+            "units.json: not read (expected value at line 1); kept as units.json.damaged; the last good copy is in use",
             "settings.json: not saved yet",
             "records: writable",
             "[予期せず止まったときの記録] 1",
