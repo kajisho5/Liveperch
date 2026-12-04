@@ -5,7 +5,7 @@
 // The Units button opens the units screen (issue #13, Units.tsx), the Notices button the notices
 // screen (issue #14, Notices.tsx). "I have seen this" (issue #14) tells the core; when to play a
 // sound is the core's, sent as the event "chime" only while the person has the sound on.
-// Not here yet: the Record button (issue #15).
+// The Record button opens the record screen (issue #15, Record.tsx).
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
@@ -15,6 +15,8 @@ import { toneColour } from "./parts/Marks";
 import { Road } from "./parts/Road";
 import { hms, langOfThisPc, top, who, words, type Lang } from "./text";
 import { Notices } from "./Notices";
+import { Record } from "./Record";
+import { recordWords } from "./recordText";
 import { noticesWords } from "./noticesText";
 import { chime, wakeSoundOnClick } from "./sound";
 import type { Level, Snapshot, UnitShown, UnitsShown, UnitUpdate } from "./types";
@@ -71,7 +73,7 @@ function useChime() {
 export function App() {
   const { units, problems, latest, reload } = useUnits();
   const soundHeld = useChime();
-  const [view, setView] = useState<"main" | "units" | "notices">("main");
+  const [view, setView] = useState<"main" | "units" | "notices" | "record">("main");
   const [tested, setTested] = useState<Map<number, Tested>>(new Map());
   const w = words(lang);
   // Only one unit is shown: there is no approved screen for several (issue #12).
@@ -99,7 +101,9 @@ export function App() {
           </div>
         )}
       </header>
-      {view === "notices" ? (
+      {view === "record" && unit ? (
+        <Record lang={lang} unitId={unit.id} now={update && <Clock snap={update.snapshot} />} onBack={() => setView("main")} />
+      ) : view === "notices" ? (
         <Notices lang={lang} onBack={() => setView("main")} />
       ) : view === "units" ? (
         <Units
@@ -129,6 +133,15 @@ export function App() {
               >
                 {unitsWords(lang).units}
               </button>
+              {unit && (
+                <button
+                  type="button"
+                  className="h-[44px] rounded-full border border-edge px-[18px] text-[14px] font-semibold text-ink hover:bg-raised"
+                  onClick={() => setView("record")}
+                >
+                  {recordWords(lang).record}
+                </button>
+              )}
               <button
                 type="button"
                 className="h-[44px] rounded-full border border-edge px-[18px] text-[14px] font-semibold text-ink hover:bg-raised"

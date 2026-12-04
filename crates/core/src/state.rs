@@ -109,13 +109,18 @@ pub fn shown(current: Current<'_>) -> Shown<'_> {
             return Shown { mark: Mark::NotYet, line: Line::Dotted, what: What::NotRead { last_read_at } };
         }
     };
-    let (mark, line) = match status {
+    let (mark, line) = of_status(status);
+    Shown { mark, line, what: What::Status(status) }
+}
+
+/// The mark and line of a status read from the unit (chapter 7.1). Also used for the record.
+pub fn of_status(status: &UnitStatus) -> (Mark, Line) {
+    match status {
         UnitStatus::Idle => (Mark::NotYet, Line::Dotted),
         UnitStatus::Connecting => (Mark::Reconnecting, Line::AmberDashed),
         UnitStatus::Streaming => (Mark::Normal, Line::WhiteSolid),
         UnitStatus::Flushing => (Mark::LookAtThis, Line::AmberDashed),
         UnitStatus::Interrupted => (Mark::Stopped, Line::RedDashed),
         UnitStatus::Unknown(_) => (Mark::NotYet, Line::Dotted),
-    };
-    Shown { mark, line, what: What::Status(status) }
+    }
 }
