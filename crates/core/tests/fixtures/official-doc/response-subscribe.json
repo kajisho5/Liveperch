@@ -1,0 +1,1 @@
+{"type":"response","data":{"action":"subscribe","properties":["/livestreams/0"],"values":{"/livestreams/0":{"status":"Idle","bitrate":123456789,"effectiveVideoFormat":"1280x720p30","cache":7}},"success":true},"id":1}
