@@ -3,8 +3,9 @@ name: promote
 # Makes a release the "latest" 3 days after it was published, so that Liveperch starts telling
 # the people who allowed it about the release. Until then it stays a pre-release, which Liveperch
 # never tells about (GitHub's /releases/latest skips pre-releases). Three days leave time to stop a
-# release that turns out to be bad: delete it, or edit it, before it is promoted. The same as
-# kajisho5/Livecanary's promote.yml. See docs/design.ja.md 14.10 and 14.11.
+# release that turns out to be bad: delete it, or edit it, before it is promoted. This is how
+# kajisho5/Livecanary's promote.yml worked before its 1.1.0; it now promotes the newest
+# pre-release that is 3 days old (its design chapter 32). See docs/design.ja.md 14.10 and 14.11.
 
 on:
   schedule:
@@ -26,8 +27,14 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           releases=$(gh api "repos/$REPO/releases?per_page=100")
-          # The version that is the latest now, if there is one.
-          current=$(gh api "repos/$REPO/releases/latest" --jq '.tag_name' 2>/dev/null || true)
+          # The newest release that is already out of pre-release, if there is one. Taken from the
+          # list above, not from /releases/latest: when there is no latest yet, that answers 404 and
+          # gh prints the error body on stdout, which was once read as a version name and stopped
+          # every promotion.
+          current=$(echo "$releases" | jq -r '
+            [ .[] | select((.prerelease | not) and (.draft | not))
+                  | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) ]
+            | sort_by(.tag_name | ltrimstr("v") | split(".") | map(tonumber)) | last | .tag_name // empty')
           echo "latest now: ${current:-none}"
           cutoff=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
           # The newest pre-release that is not a draft and has a plain version (no "-beta").
