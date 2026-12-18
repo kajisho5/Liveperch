@@ -3,8 +3,9 @@ name: promote
 # Makes a release the "latest" 3 days after it was published, so that Liveperch starts telling
 # the people who allowed it about the release. Until then it stays a pre-release, which Liveperch
 # never tells about (GitHub's /releases/latest skips pre-releases). Three days leave time to stop a
-# release that turns out to be bad: delete it, or edit it, before it is promoted. The same as
-# kajisho5/Livecanary's promote.yml. See docs/design.ja.md 14.10 and 14.11.
+# release that turns out to be bad: delete it, or edit it, before it is promoted. This is how
+# kajisho5/Livecanary's promote.yml worked before its 1.1.0; it now promotes the newest
+# pre-release that is 3 days old (its design chapter 32). See docs/design.ja.md 14.10 and 14.11.
 
 on:
   schedule:
